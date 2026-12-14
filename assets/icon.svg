@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="linear-gradient-1" x1="488" y1="488" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0f121b"/>
+      <stop offset="1" stop-color="#040406"/>
+    </linearGradient>
+    <radialGradient id="radial-gradient-1" cx="256" cy="266" r="170" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3b82f6" stop-opacity="0.24"/>
+      <stop offset="0.65" stop-color="#1d4ed8" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#040406" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="linear-gradient-2" x1="151" y1="289" x2="341" y2="99" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#28334d"/>
+      <stop offset="1" stop-color="#394a6d"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-3" x1="234.963" y1="403.147" x2="135.037" y2="188.853" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1d2436"/>
+      <stop offset="1" stop-color="#131724"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-4" x1="277.414" y1="406.417" x2="336.586" y2="185.583" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#111520"/>
+      <stop offset="1" stop-color="#0b0d14"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-5" x1="290.509" y1="222.472" x2="331.491" y2="181.491" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#93c5fd"/>
+      <stop offset="0.5" stop-color="#3b82f6"/>
+      <stop offset="1" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-6" x1="356" y1="200" x2="318" y2="162" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#e2e8f0"/>
+      <stop offset="1" stop-color="#64748b"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-7" x1="444.777" y1="181.5" x2="339.5" y2="76.223" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#334155"/>
+      <stop offset="0.5" stop-color="#1e293b"/>
+      <stop offset="1" stop-color="#0f172a"/>
+    </linearGradient>
+  </defs>
+  <title>SkinBench Icon</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="Badge_Base" data-name="Badge Base" d="M128 24 L384 24 C441.438 24 488 70.562 488 128 L488 384 C488 441.438 441.438 488 384 488 L128 488 C70.562 488 24 441.438 24 384 L24 128 C24 70.562 70.562 24 128 24 Z" fill="url(#linear-gradient-1)" stroke="#22283a" stroke-width="3" stroke-miterlimit="10"/>
+    <circle id="Glow_Accent" data-name="Glow Accent" cx="256" cy="266" r="170" fill="url(#radial-gradient-1)"/>
+    <polygon id="Cube_Top" data-name="Cube Top" points="246,126 368,194 246,262 124,194" fill="url(#linear-gradient-2)" stroke="#52658f" stroke-width="1.5" stroke-linejoin="round"/>
+    <polygon id="Cube_Left" data-name="Cube Left" points="124,194 246,262 246,398 124,330" fill="url(#linear-gradient-3)" stroke="#394563" stroke-width="1.5" stroke-linejoin="round"/>
+    <polygon id="Cube_Right" data-name="Cube Right" points="246,262 368,194 368,330 246,398" fill="url(#linear-gradient-4)" stroke="#2c354d" stroke-width="1.5" stroke-linejoin="round"/>
+    <polygon id="Top_Pixel_1_1" data-name="Top Pixel 1_1" points="246,160 276.5,177 246,194 215.5,177" fill="#2563eb" stroke="#1e293b" stroke-width="0.75" stroke-miterlimit="10" opacity="0.9"/>
+    <polygon id="Top_Pixel_1_2" data-name="Top Pixel 1_2" points="276.5,177 307,194 276.5,211 246,194" fill="#3b82f6" stroke="#1e293b" stroke-width="0.75" stroke-miterlimit="10" opacity="0.95"/>
+    <polygon id="Top_Pixel_2_1" data-name="Top Pixel 2_1" points="215.5,177 246,194 215.5,211 185,194" fill="#3b82f6" stroke="#1e293b" stroke-width="0.75" stroke-miterlimit="10" opacity="0.95"/>
+    <polygon id="Top_Pixel_2_2" data-name="Top Pixel 2_2" points="246,194 276.5,211 246,228 215.5,211" fill="#60a5fa" stroke="#1e293b" stroke-width="0.75" stroke-miterlimit="10"/>
+    <polygon id="Top_Pixel_2_3" data-name="Top Pixel 2_3" points="276.5,211 307,228 276.5,245 246,228" fill="#93c5fd" stroke="#1e293b" stroke-width="0.75" stroke-miterlimit="10" opacity="0.95"/>
+    <polygon id="Top_Pixel_3_2" data-name="Top Pixel 3_2" points="215.5,211 246,228 215.5,245 185,228" fill="#60a5fa" stroke="#1e293b" stroke-width="0.75" stroke-miterlimit="10" opacity="0.9"/>
+    <polygon id="Left_Pixel_0_1" data-name="Left Pixel 0_1" points="124,228 154.5,245 154.5,279 124,262" fill="#2563eb" stroke="#161d2e" stroke-width="0.75" stroke-miterlimit="10" opacity="0.85"/>
+    <polygon id="Left_Pixel_1_1" data-name="Left Pixel 1_1" points="154.5,245 185,262 185,296 154.5,279" fill="#3b82f6" stroke="#161d2e" stroke-width="0.75" stroke-miterlimit="10" opacity="0.95"/>
+    <polygon id="Left_Pixel_1_2" data-name="Left Pixel 1_2" points="154.5,279 185,296 185,330 154.5,313" fill="#60a5fa" stroke="#161d2e" stroke-width="0.75" stroke-miterlimit="10"/>
+    <polygon id="Left_Pixel_2_1" data-name="Left Pixel 2_1" points="185,262 215.5,279 215.5,313 185,296" fill="#1d4ed8" stroke="#161d2e" stroke-width="0.75" stroke-miterlimit="10" opacity="0.85"/>
+    <polygon id="Left_Pixel_2_2" data-name="Left Pixel 2_2" points="185,296 215.5,313 215.5,347 185,330" fill="#3b82f6" stroke="#161d2e" stroke-width="0.75" stroke-miterlimit="10" opacity="0.95"/>
+    <polygon id="Left_Pixel_3_0" data-name="Left Pixel 3_0" points="215.5,245 246,262 246,296 215.5,279" fill="#93c5fd" stroke="#161d2e" stroke-width="0.75" stroke-miterlimit="10" opacity="0.95"/>
+    <polygon id="Left_Pixel_3_1" data-name="Left Pixel 3_1" points="215.5,279 246,296 246,330 215.5,313" fill="#60a5fa" stroke="#161d2e" stroke-width="0.75" stroke-miterlimit="10" opacity="0.95"/>
+    <polygon id="Left_Pixel_3_2" data-name="Left Pixel 3_2" points="215.5,313 246,330 246,364 215.5,347" fill="#2563eb" stroke="#161d2e" stroke-width="0.75" stroke-miterlimit="10" opacity="0.9"/>
+    <polygon id="Left_Pixel_1_3" data-name="Left Pixel 1_3" points="154.5,313 185,330 185,364 154.5,347" fill="#1e3a8a" stroke="#161d2e" stroke-width="0.75" stroke-miterlimit="10" opacity="0.75"/>
+    <polygon id="Right_Pixel_0_0" data-name="Right Pixel 0_0" points="246,262 276.5,245 276.5,279 246,296" fill="#3b82f6" stroke="#0e1320" stroke-width="0.75" stroke-miterlimit="10" opacity="0.9"/>
+    <polygon id="Right_Pixel_0_1" data-name="Right Pixel 0_1" points="246,296 276.5,279 276.5,313 246,330" fill="#2563eb" stroke="#0e1320" stroke-width="0.75" stroke-miterlimit="10" opacity="0.85"/>
+    <polygon id="Right_Pixel_1_0" data-name="Right Pixel 1_0" points="276.5,245 307,228 307,262 276.5,279" fill="#60a5fa" stroke="#0e1320" stroke-width="0.75" stroke-miterlimit="10" opacity="0.95"/>
+    <polygon id="Right_Pixel_1_1" data-name="Right Pixel 1_1" points="276.5,279 307,262 307,296 276.5,313" fill="#1d4ed8" stroke="#0e1320" stroke-width="0.75" stroke-miterlimit="10" opacity="0.8"/>
+    <polygon id="Right_Pixel_2_1" data-name="Right Pixel 2_1" points="307,262 337.5,245 337.5,279 307,296" fill="#1e40af" stroke="#0e1320" stroke-width="0.75" stroke-miterlimit="10" opacity="0.75"/>
+    <polygon id="Right_Pixel_1_2" data-name="Right Pixel 1_2" points="276.5,313 307,296 307,330 276.5,347" fill="#1e3a8a" stroke="#0e1320" stroke-width="0.75" stroke-miterlimit="10" opacity="0.75"/>
+    <line id="Grid_T1_1" data-name="Grid T1 1" x1="215.5" y1="143" x2="337.5" y2="211" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-miterlimit="10" opacity="0.18"/>
+    <line id="Grid_T2_1" data-name="Grid T2 1" x1="276.5" y1="143" x2="154.5" y2="211" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-miterlimit="10" opacity="0.18"/>
+    <line id="Grid_L1_1" data-name="Grid L1 1" x1="154.5" y1="211" x2="154.5" y2="347" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-miterlimit="10" opacity="0.18"/>
+    <line id="Grid_L2_1" data-name="Grid L2 1" x1="124" y1="228" x2="246" y2="296" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-miterlimit="10" opacity="0.18"/>
+    <line id="Grid_R1_1" data-name="Grid R1 1" x1="276.5" y1="245" x2="276.5" y2="381" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-miterlimit="10" opacity="0.18"/>
+    <line id="Grid_R2_1" data-name="Grid R2 1" x1="246" y1="296" x2="368" y2="228" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-miterlimit="10" opacity="0.18"/>
+    <line id="Grid_T1_2" data-name="Grid T1 2" x1="185" y1="160" x2="307" y2="228" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-miterlimit="10" opacity="0.18"/>
+    <line id="Grid_T2_2" data-name="Grid T2 2" x1="307" y1="160" x2="185" y2="228" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-miterlimit="10" opacity="0.18"/>
+    <line id="Grid_L1_2" data-name="Grid L1 2" x1="185" y1="228" x2="185" y2="364" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-miterlimit="10" opacity="0.18"/>
+    <line id="Grid_L2_2" data-name="Grid L2 2" x1="124" y1="262" x2="246" y2="330" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-miterlimit="10" opacity="0.18"/>
+    <line id="Grid_R1_2" data-name="Grid R1 2" x1="307" y1="228" x2="307" y2="364" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-miterlimit="10" opacity="0.18"/>
+    <line id="Grid_R2_2" data-name="Grid R2 2" x1="246" y1="330" x2="368" y2="262" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-miterlimit="10" opacity="0.18"/>
+    <line id="Grid_T1_3" data-name="Grid T1 3" x1="154.5" y1="177" x2="276.5" y2="245" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-miterlimit="10" opacity="0.18"/>
+    <line id="Grid_T2_3" data-name="Grid T2 3" x1="337.5" y1="177" x2="215.5" y2="245" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-miterlimit="10" opacity="0.18"/>
+    <line id="Grid_L1_3" data-name="Grid L1 3" x1="215.5" y1="245" x2="215.5" y2="381" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-miterlimit="10" opacity="0.18"/>
+    <line id="Grid_L2_3" data-name="Grid L2 3" x1="124" y1="296" x2="246" y2="364" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-miterlimit="10" opacity="0.18"/>
+    <line id="Grid_R1_3" data-name="Grid R1 3" x1="337.5" y1="211" x2="337.5" y2="347" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-miterlimit="10" opacity="0.18"/>
+    <line id="Grid_R2_3" data-name="Grid R2 3" x1="246" y1="364" x2="368" y2="296" fill="none" stroke="#94a3b8" stroke-width="0.8" stroke-miterlimit="10" opacity="0.18"/>
+    <polygon id="Active_Pixel_Highlight" data-name="Active Pixel Highlight" points="246,194 276.5,211 246,228 215.5,211" fill="#93c5fd" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+    <path id="Brush_Tip" data-name="Brush Tip" d="M288 216 C288 198 302 184 320 184 L334 198 C334 216 316 226 288 216 Z" fill="url(#linear-gradient-5)" stroke="#05070b" stroke-width="2.5" stroke-linejoin="round"/>
+    <polygon id="Brush_Ferrule" data-name="Brush Ferrule" points="318,182 338,162 356,180 336,200" fill="url(#linear-gradient-6)" stroke="#05070b" stroke-width="2.5" stroke-linejoin="round"/>
+    <path id="Brush_Handle" data-name="Brush Handle" d="M338 162 L416 84 C424 76 436 76 442 82 C448 88 448 100 440 108 L356 180 Z" fill="url(#linear-gradient-7)" stroke="#475569" stroke-width="2" stroke-linejoin="round"/>
+  </g>
+</svg>

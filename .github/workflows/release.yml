@@ -41,6 +41,7 @@ jobs:
             archive: zip
             bin: skinbench.exe
             run_tests: true
+            installer: true
           - name: macos-arm64
             os: macos-latest
             target: aarch64-apple-darwin
@@ -120,11 +121,33 @@ jobs:
           Compress-Archive -Path $stage -DestinationPath "$stage.zip"
           Add-Content -Path $env:GITHUB_ENV -Value "ASSET_NAME=$stage.zip"
 
+      - name: Build Windows installer (Inno Setup)
+        if: matrix.installer == true
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ inputs.tag }}"
+          }
+          $version = $tag.TrimStart("v")
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "/DMyAppVersion=$version" "packaging\windows\skinbench.iss"
+          $setup = "dist\skinbench-v$version-windows-x86_64-setup.exe"
+          if (-not (Test-Path $setup)) {
+            throw "Installer not found: $setup"
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "INSTALLER_NAME=$setup"
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: build-${{ matrix.name }}
-          path: ${{ env.ASSET_NAME }}
+          path: |
+            ${{ env.ASSET_NAME }}
+            ${{ env.INSTALLER_NAME }}
 
   publish:
     needs: build
@@ -143,7 +166,7 @@ jobs:
         working-directory: dist
         run: sha256sum skinbench-* > SHA256SUMS.txt && ls -lh
 
-      - name: Create GitHub Pre-release
+      - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

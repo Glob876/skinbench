@@ -201,6 +201,7 @@ pub struct RenderParams {
     pub show_grid: bool,
     pub show_pixel_grid: bool,
     pub hover_px: Option<(u32, u32)>,
+    pub bg_color: egui::Color32,
 }
 
 struct GlResources {
@@ -309,6 +310,7 @@ fn init_gl_resources(
         "{ver_decl}{es_precision}
         uniform sampler2D u_tex;
         uniform int u_show_pixel_grid;
+        uniform int u_overlay_grid_pass;
         uniform ivec2 u_hover_px;
         uniform int u_has_hover;
 
@@ -321,11 +323,47 @@ fn init_gl_resources(
 
         void main() {{
             vec2 clamped = clamp(v_uv_px, v_uv_bounds.xy + 0.001, v_uv_bounds.zw - 0.001);
+            vec2 f = fract(clamped);
+            vec2 dist_uv = min(f, 1.0 - f);
+            vec2 fw = max(fwidth(clamped), vec2(0.0001));
+            float px_per_texel = 1.0 / max(fw.x, fw.y);
+            float zoom_fade = smoothstep(3.0, 7.0, px_per_texel);
+            vec2 dist_scr = dist_uv / fw;
+            float d = min(dist_scr.x, dist_scr.y);
+            float grid_line = (1.0 - smoothstep(0.0, 0.7, d)) * zoom_fade;
+
             ivec2 px = ivec2(floor(clamped));
             vec2 sample_uv = (vec2(px) + 0.5) / 64.0;
             vec4 texel = texture(u_tex, sample_uv);
 
-            if (v_is_overlay > 0.5 && texel.a < 0.05) {{
+            if (u_overlay_grid_pass == 1) {{
+                if (v_is_overlay < 0.5 || texel.a >= 0.003 || !gl_FrontFacing) {{
+                    discard;
+                }}
+
+                float grid_strength = (u_show_pixel_grid == 1) ? 0.30 : 0.14;
+                vec3 out_rgb = vec3(0.32, 0.86, 0.52);
+                float out_alpha = grid_line * grid_strength;
+
+                if (u_has_hover == 1 && px == u_hover_px) {{
+                    float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+                    if (edge < 0.14) {{
+                        out_rgb = vec3(0.38, 0.92, 0.58);
+                        out_alpha = 0.90;
+                    }} else {{
+                        out_rgb = vec3(0.38, 0.92, 0.58);
+                        out_alpha = max(out_alpha, 0.16);
+                    }}
+                }}
+
+                if (out_alpha < 0.01) {{
+                    discard;
+                }}
+                f_color = vec4(out_rgb, out_alpha);
+                return;
+            }}
+
+            if (v_is_overlay > 0.5 && texel.a < 0.003) {{
                 discard;
             }}
 
@@ -333,9 +371,9 @@ fn init_gl_resources(
             if (v_is_overlay < 0.5 && texel.a < 0.05) {{
                 // Полупрозрачная тёмная болванка для пустых пикселей базового слоя
                 float checker = mod(float(px.x + px.y), 2.0);
-                base_rgb = mix(vec3(0.08, 0.08, 0.10), vec3(0.11, 0.11, 0.14), checker);
+                base_rgb = mix(vec3(0.07, 0.09, 0.08), vec3(0.10, 0.13, 0.11), checker);
             }} else if (v_is_overlay < 0.5 && texel.a < 0.999) {{
-                vec3 bg = vec3(0.08, 0.08, 0.10);
+                vec3 bg = vec3(0.07, 0.09, 0.08);
                 base_rgb = mix(bg, texel.rgb, texel.a);
             }}
 
@@ -349,18 +387,15 @@ fn init_gl_resources(
             vec3 lit_rgb = clamp(base_rgb * shade, 0.0, 1.0);
 
             if (u_show_pixel_grid == 1) {{
-                vec2 f = fract(clamped);
-                float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
-                if (edge < 0.045) {{
-                    lit_rgb = mix(lit_rgb, vec3(0.55, 0.58, 0.68), 0.22);
-                }}
+                vec3 grid_col = (v_is_overlay > 0.5) ? vec3(0.32, 0.86, 0.52) : vec3(0.56, 0.68, 0.60);
+                float line_alpha = grid_line * ((v_is_overlay > 0.5) ? 0.30 : 0.24);
+                lit_rgb = mix(lit_rgb, grid_col, line_alpha);
             }}
 
             if (u_has_hover == 1 && px == u_hover_px) {{
-                vec2 f = fract(clamped);
                 float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
                 if (edge < 0.14) {{
-                    lit_rgb = vec3(0.35, 0.65, 1.0);
+                    lit_rgb = vec3(0.28, 0.86, 0.50);
                 }} else {{
                     lit_rgb = mix(lit_rgb, vec3(1.0), 0.18);
                 }}
@@ -512,7 +547,12 @@ fn draw_scene(
             clip_px.height_px,
         );
 
-        gl.clear_color(0.0, 0.0, 0.0, 1.0);
+        gl.clear_color(
+            f32::from(params.bg_color.r()) / 255.0,
+            f32::from(params.bg_color.g()) / 255.0,
+            f32::from(params.bg_color.b()) / 255.0,
+            1.0,
+        );
         gl.clear_depth_f32(1.0);
         gl.enable(glow::DEPTH_TEST);
         gl.depth_mask(true);
@@ -558,7 +598,26 @@ fn draw_scene(
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, Some(res.skin_tex));
             gl.bind_vertex_array(Some(res.skin_vao));
+
+            // Проход 0: базовый слой и непрозрачные пиксели 2-го слоя
+            gl.disable(glow::BLEND);
+            gl.depth_mask(true);
+            if let Some(loc) = gl.get_uniform_location(res.skin_program, "u_overlay_grid_pass") {
+                gl.uniform_1_i32(Some(&loc), 0);
+            }
             gl.draw_arrays(glow::TRIANGLES, 0, res.skin_vertex_count);
+
+            // Проход 1: собственная полупрозрачная сетка и подсветка пикселя 2-го слоя
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+            gl.depth_mask(false);
+            if let Some(loc) = gl.get_uniform_location(res.skin_program, "u_overlay_grid_pass") {
+                gl.uniform_1_i32(Some(&loc), 1);
+            }
+            gl.draw_arrays(glow::TRIANGLES, 0, res.skin_vertex_count);
+
+            gl.depth_mask(true);
+            gl.disable(glow::BLEND);
         }
 
         // Восстанавливаем чистое GL-состояние для egui
@@ -717,9 +776,9 @@ fn build_floor_grid_vertices() -> Vec<LineVertex> {
     let mut verts = Vec::new();
     let extent = 16;
     let step = 4;
-    let minor = [0.10, 0.10, 0.14, 1.0];
+    let minor = [0.09, 0.13, 0.10, 1.0];
     let axis_x = [0.28, 0.14, 0.16, 1.0];
-    let axis_z = [0.14, 0.22, 0.36, 1.0];
+    let axis_z = [0.14, 0.30, 0.20, 1.0];
 
     for i in (-extent..=extent).step_by(step) {
         let f = i as f32;
@@ -745,4 +804,65 @@ fn build_floor_grid_vertices() -> Vec<LineVertex> {
     }
 
     verts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn raycast_passes_through_transparent_overlay_only_when_enabled() {
+        let mut canvas = SkinCanvas::new_mannequin(SkinModelType::Classic);
+        let visibility = [true; 12];
+        // Луч прямо в центр передней грани головы (y = 28, z > 0 -> -Z)
+        let origin = Vec3::new(0.0, 28.0, 20.0);
+        let dir = Vec3::new(0.0, 0.0, -1.0);
+
+        // Для кисти/заливки (skip_transparent_overlay = false) попадает во 2-й слой Hat
+        let hit_paint = raycast_skin(
+            origin,
+            dir,
+            SkinModelType::Classic,
+            SkinPose::Stand,
+            &visibility,
+            &canvas,
+            false,
+        )
+        .expect("should hit Hat when painting on visible overlay");
+        assert_eq!(hit_paint.box_id, BoxId::Hat);
+        assert_eq!(hit_paint.face, FaceDir::Front);
+
+        // Для ластика/пипетки/затемнения (skip_transparent_overlay = true) прозрачная Hat пропускается на Head
+        let hit_base = raycast_skin(
+            origin,
+            dir,
+            SkinModelType::Classic,
+            SkinPose::Stand,
+            &visibility,
+            &canvas,
+            true,
+        )
+        .expect("should pass through transparent Hat to Head");
+        assert_eq!(hit_base.box_id, BoxId::Head);
+        assert_eq!(hit_base.face, FaceDir::Front);
+
+        // Закрасим центральную область передней грани Hat непрозрачным цветом
+        for v in 8..16 {
+            for u in 40..48 {
+                canvas.pixels[(v * SKIN_SIZE + u) as usize] = [255, 0, 0, 255];
+            }
+        }
+        let hit_overlay = raycast_skin(
+            origin,
+            dir,
+            SkinModelType::Classic,
+            SkinPose::Stand,
+            &visibility,
+            &canvas,
+            true,
+        )
+        .expect("should hit opaque Hat");
+        assert_eq!(hit_overlay.box_id, BoxId::Hat);
+        assert_eq!(hit_overlay.face, FaceDir::Front);
+    }
 }

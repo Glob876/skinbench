@@ -5,9 +5,11 @@ use egui::{
 
 use crate::canvas::{PaintTool, SelectionRect, SkinCanvas, ToolSettings, SKIN_SIZE};
 use crate::color_picker::ColorState;
+use crate::i18n::Language;
 use crate::icons::{icon_button, IconId};
+use crate::settings::{HotkeyAction, HotkeyMap};
 use crate::skin_model::{find_face_at_uv, uv_region_summaries, FaceUvRect, SkinLayer};
-use crate::theme::{ACCENT, BG_PANEL, BG_VIEWPORT, BORDER, TEXT_MUTED};
+use crate::theme::ThemeColors;
 
 pub struct UvEditorState {
     pub zoom: f32,
@@ -51,6 +53,9 @@ impl UvEditorState {
     pub fn ui(
         &mut self,
         ui: &mut Ui,
+        theme: &ThemeColors,
+        lang: Language,
+        hotkeys: &HotkeyMap,
         canvas: &mut SkinCanvas,
         settings: &ToolSettings,
         colors: &mut ColorState,
@@ -58,18 +63,20 @@ impl UvEditorState {
         visibility: &[bool; 12],
     ) {
         self.sync_texture(ui.ctx(), canvas);
+        let s = lang.strings();
 
         // Мини-тулбар 2D UV-редактора
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             if icon_button(
                 ui,
+                theme,
                 IconId::Grid,
                 22.0,
                 13.0,
                 self.show_pixel_grid,
                 true,
-                "Сетка пикселей 2D",
+                s.uv_pixel_grid,
             )
             .clicked()
             {
@@ -77,12 +84,13 @@ impl UvEditorState {
             }
             if icon_button(
                 ui,
+                theme,
                 IconId::Layers,
                 22.0,
                 13.0,
                 self.show_regions,
                 true,
-                "Подсветка развёртки частей тела",
+                s.uv_highlight_parts,
             )
             .clicked()
             {
@@ -90,12 +98,13 @@ impl UvEditorState {
             }
             if icon_button(
                 ui,
+                theme,
                 IconId::ResetCamera,
                 22.0,
                 13.0,
                 false,
                 true,
-                "Вписать текстуру 64x64",
+                s.uv_fit_texture,
             )
             .clicked()
             {
@@ -105,27 +114,31 @@ impl UvEditorState {
             ui.separator();
 
             let has_sel = canvas.selection.is_some();
+            let copy_tip = format!("{} ({})", s.uv_copy_selection, hotkeys.get(HotkeyAction::Copy).format());
             if icon_button(
                 ui,
+                theme,
                 IconId::Copy,
                 22.0,
                 13.0,
                 false,
                 has_sel,
-                "Копировать выделение (Ctrl+C)",
+                &copy_tip,
             )
             .clicked()
             {
                 canvas.copy_selection();
             }
+            let paste_tip = format!("{} ({})", s.uv_paste, hotkeys.get(HotkeyAction::Paste).format());
             if icon_button(
                 ui,
+                theme,
                 IconId::Paste,
                 22.0,
                 13.0,
                 false,
                 canvas.clipboard.is_some(),
-                "Вставить (Ctrl+V)",
+                &paste_tip,
             )
             .clicked()
             {
@@ -133,12 +146,13 @@ impl UvEditorState {
             }
             if icon_button(
                 ui,
+                theme,
                 IconId::MirrorX,
                 22.0,
                 13.0,
                 false,
                 has_sel,
-                "Отразить выделение по горизонтали",
+                s.uv_flip_h,
             )
             .clicked()
             {
@@ -146,25 +160,32 @@ impl UvEditorState {
             }
             if icon_button(
                 ui,
+                theme,
                 IconId::FlipY,
                 22.0,
                 13.0,
                 false,
                 has_sel,
-                "Отразить выделение по вертикали",
+                s.uv_flip_v,
             )
             .clicked()
             {
                 canvas.flip_selection_vertical();
             }
+            let del_tip = format!(
+                "{} ({})",
+                s.uv_clear_selection,
+                hotkeys.get(HotkeyAction::DeleteSelection).format()
+            );
             if icon_button(
                 ui,
+                theme,
                 IconId::Trash,
                 22.0,
                 13.0,
                 false,
                 has_sel,
-                "Очистить выделение (Delete)",
+                &del_tip,
             )
             .clicked()
             {
@@ -213,7 +234,7 @@ impl UvEditorState {
 
         // Фон вьюпорта (OLED #000000)
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 4.0, BG_VIEWPORT);
+        painter.rect_filled(rect, 4.0, theme.bg_viewport);
 
         // Тёмная шахматная подложка под 64x64
         draw_checkerboard(&painter, tex_rect, self.zoom);
@@ -229,8 +250,12 @@ impl UvEditorState {
 
         // Сетка пикселей
         if self.show_pixel_grid && self.zoom >= 3.5 {
-            let grid_alpha = ((self.zoom - 3.0) * 10.0).clamp(14.0, 42.0) as u8;
-            let grid_stroke = Stroke::new(1.0, Color32::from_rgba_unmultiplied(180, 185, 210, grid_alpha));
+            let grid_alpha = ((self.zoom - 3.0) * 12.0).clamp(22.0, 56.0) as u8;
+            let hairline_width = (0.45_f32).min(1.0 / ui.ctx().pixels_per_point());
+            let grid_stroke = Stroke::new(
+                hairline_width,
+                Color32::from_rgba_unmultiplied(175, 205, 185, grid_alpha),
+            );
             for i in 1..SKIN_SIZE {
                 let offset = i as f32 * self.zoom;
                 let x = tex_rect.min.x + offset;
@@ -258,21 +283,38 @@ impl UvEditorState {
                     r_min.y + region.h as f32 * self.zoom,
                 );
                 let reg_rect = Rect::from_min_max(r_min, r_max);
-                let box_idx = crate::skin_model::BoxId::ALL
-                    .iter()
-                    .position(|id| *id == region.box_id)
-                    .unwrap_or(0);
+                let box_idx = region.box_id.index();
                 let is_vis = visibility[box_idx];
                 let border_col = if region.box_id.layer() == SkinLayer::Overlay {
                     if is_vis {
-                        Color32::from_rgba_unmultiplied(90, 155, 255, 115)
+                        Color32::from_rgba_unmultiplied(
+                            theme.overlay_label.r(),
+                            theme.overlay_label.g(),
+                            theme.overlay_label.b(),
+                            120,
+                        )
                     } else {
-                        Color32::from_rgba_unmultiplied(70, 80, 100, 50)
+                        Color32::from_rgba_unmultiplied(
+                            theme.text_disabled.r(),
+                            theme.text_disabled.g(),
+                            theme.text_disabled.b(),
+                            55,
+                        )
                     }
                 } else if is_vis {
-                    Color32::from_rgba_unmultiplied(170, 175, 195, 95)
+                    Color32::from_rgba_unmultiplied(
+                        theme.text_muted.r(),
+                        theme.text_muted.g(),
+                        theme.text_muted.b(),
+                        110,
+                    )
                 } else {
-                    Color32::from_rgba_unmultiplied(80, 80, 95, 45)
+                    Color32::from_rgba_unmultiplied(
+                        theme.text_disabled.r(),
+                        theme.text_disabled.g(),
+                        theme.text_disabled.b(),
+                        45,
+                    )
                 };
                 painter.rect_stroke(reg_rect, 0.0, Stroke::new(1.0, border_col), egui::StrokeKind::Inside);
 
@@ -280,7 +322,7 @@ impl UvEditorState {
                     painter.text(
                         Pos2::new(reg_rect.min.x + 2.0, reg_rect.min.y + 1.0),
                         Align2::LEFT_TOP,
-                        region.short_name,
+                        region.box_id.short_label(lang),
                         FontId::proportional(9.5),
                         border_col,
                     );
@@ -302,19 +344,34 @@ impl UvEditorState {
             painter.rect_filled(
                 sel_rect,
                 0.0,
-                Color32::from_rgba_unmultiplied(59, 130, 246, 36),
+                Color32::from_rgba_unmultiplied(
+                    theme.accent.r(),
+                    theme.accent.g(),
+                    theme.accent.b(),
+                    36,
+                ),
             );
             painter.rect_stroke(
                 sel_rect,
                 0.0,
-                Stroke::new(1.5, ACCENT),
+                Stroke::new(1.5, theme.accent),
                 egui::StrokeKind::Outside,
             );
         }
 
         // Внешняя рамка холста 64x64
-        painter.rect_stroke(tex_rect, 0.0, Stroke::new(1.0, BORDER), egui::StrokeKind::Outside);
-        painter.rect_stroke(rect, 4.0, Stroke::new(1.0, BORDER), egui::StrokeKind::Inside);
+        painter.rect_stroke(
+            tex_rect,
+            0.0,
+            Stroke::new(1.0, theme.border),
+            egui::StrokeKind::Outside,
+        );
+        painter.rect_stroke(
+            rect,
+            4.0,
+            Stroke::new(1.0, theme.border),
+            egui::StrokeKind::Inside,
+        );
 
         // Определяем UV под курсором
         let pointer_uv = response.hover_pos().and_then(|pos| {
@@ -341,7 +398,12 @@ impl UvEditorState {
                 tex_rect.min.y + hy as f32 * self.zoom,
             );
             let p_rect = Rect::from_min_size(p_min, Vec2::splat(self.zoom));
-            painter.rect_stroke(p_rect, 0.0, Stroke::new(1.2, ACCENT), egui::StrokeKind::Inside);
+            painter.rect_stroke(
+                p_rect,
+                0.0,
+                Stroke::new(1.2, theme.accent),
+                egui::StrokeKind::Inside,
+            );
         }
 
         // Обработка рисования ЛКМ на 2D-холсте
@@ -356,10 +418,8 @@ impl UvEditorState {
                 Align2::RIGHT_BOTTOM,
                 format!("{:.0}%", self.zoom * 25.0),
                 FontId::monospace(10.0),
-                TEXT_MUTED,
+                theme.text_muted,
             );
-        } else {
-            let _ = BG_PANEL;
         }
     }
 
@@ -373,21 +433,30 @@ impl UvEditorState {
         colors: &mut ColorState,
     ) {
         let alt_held = ui.input(|i| i.modifiers.alt);
+        if (alt_held || settings.tool == PaintTool::Eyedropper) && response.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+        }
         let primary_down = response.is_pointer_button_down_on()
             && ui.input(|i| i.pointer.primary_down());
         let primary_pressed = response.hovered() && ui.input(|i| i.pointer.primary_pressed());
 
         if alt_held || settings.tool == PaintTool::Eyedropper {
-            if primary_pressed || (primary_down && settings.tool == PaintTool::Eyedropper) {
+            if self.active_stroke {
+                if settings.tool != PaintTool::Selection {
+                    canvas.end_stroke();
+                }
+                self.active_stroke = false;
+                self.stroke_start_uv = None;
+                self.stroke_prev_uv = None;
+                self.stroke_locked_face = None;
+            }
+            if primary_pressed || primary_down {
                 if let Some((u, v)) = pointer_uv {
                     let c = canvas.pixel(u, v);
                     if c[3] > 0 {
                         colors.set_primary_rgba(c);
                     }
                 }
-            }
-            if !primary_down {
-                self.active_stroke = false;
             }
             return;
         }
@@ -414,6 +483,14 @@ impl UvEditorState {
                         self.stroke_prev_uv = Some((u, v));
                         self.stroke_locked_face = find_face_at_uv(u, v, canvas.model_type);
                         canvas.begin_stroke();
+                        if settings.tool == PaintTool::Eraser
+                            && canvas.pixel(u, v)[3] > 0
+                            && self
+                                .stroke_locked_face
+                                .is_some_and(|face| face.box_id.layer() == SkinLayer::Overlay)
+                        {
+                            canvas.set_stroke_locked_layer(Some(SkinLayer::Overlay));
+                        }
 
                         match settings.tool {
                             PaintTool::Line => {
@@ -495,6 +572,8 @@ impl UvEditorState {
                     }
                     _ => {}
                 }
+            } else {
+                self.stroke_prev_uv = None;
             }
         } else if self.active_stroke && !primary_down {
             if settings.tool != PaintTool::Selection {
@@ -527,8 +606,8 @@ impl UvEditorState {
 }
 
 fn draw_checkerboard(painter: &egui::Painter, rect: Rect, zoom: f32) {
-    let dark = Color32::from_rgb(10, 10, 13);
-    let light = Color32::from_rgb(17, 17, 22);
+    let dark = Color32::from_rgb(9, 13, 10);
+    let light = Color32::from_rgb(16, 22, 18);
     painter.rect_filled(rect, 0.0, dark);
 
     let cell = (zoom * 2.0).max(6.0);

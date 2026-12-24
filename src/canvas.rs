@@ -1,9 +1,10 @@
 use std::collections::VecDeque;
 use std::path::Path;
 
+use crate::i18n::Language;
 use crate::skin_model::{
     box_uv_bounds, convert_64x32_to_64x64, find_face_at_uv, generate_mannequin_skin,
-    mirror_pixel_x, FaceUvRect, SkinModelType,
+    mirror_pixel_x, FaceUvRect, SkinLayer, SkinModelType,
 };
 
 pub const SKIN_SIZE: u32 = 64;
@@ -22,16 +23,28 @@ pub enum PaintTool {
 }
 
 impl PaintTool {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Brush => "Кисть (B)",
-            Self::Eraser => "Ластик (E)",
-            Self::Bucket => "Заливка (G)",
-            Self::Line => "Линия (L)",
-            Self::Rectangle => "Прямоугольник (U)",
-            Self::Shade => "Тон / Шум (D)",
-            Self::Eyedropper => "Пипетка (I)",
-            Self::Selection => "Выделение (M)",
+    pub fn label(self, lang: Language) -> &'static str {
+        match lang {
+            Language::En => match self {
+                Self::Brush => "Brush",
+                Self::Eraser => "Eraser",
+                Self::Bucket => "Bucket",
+                Self::Line => "Line",
+                Self::Rectangle => "Rectangle",
+                Self::Shade => "Shade / Noise",
+                Self::Eyedropper => "Eyedropper",
+                Self::Selection => "Selection",
+            },
+            Language::Ru => match self {
+                Self::Brush => "Кисть",
+                Self::Eraser => "Ластик",
+                Self::Bucket => "Заливка",
+                Self::Line => "Линия",
+                Self::Rectangle => "Прямоугольник",
+                Self::Shade => "Тон / Шум",
+                Self::Eyedropper => "Пипетка",
+                Self::Selection => "Выделение",
+            },
         }
     }
 }
@@ -51,12 +64,20 @@ pub enum BucketMode {
 }
 
 impl BucketMode {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Connected => "Область",
-            Self::Face => "Грань",
-            Self::Element => "Элемент",
-            Self::GlobalColor => "Весь цвет",
+    pub fn label(self, lang: Language) -> &'static str {
+        match lang {
+            Language::En => match self {
+                Self::Connected => "Region",
+                Self::Face => "Face",
+                Self::Element => "Element",
+                Self::GlobalColor => "Global Color",
+            },
+            Language::Ru => match self {
+                Self::Connected => "Область",
+                Self::Face => "Грань",
+                Self::Element => "Элемент",
+                Self::GlobalColor => "Весь цвет",
+            },
         }
     }
 }
@@ -69,11 +90,18 @@ pub enum ShadeMode {
 }
 
 impl ShadeMode {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Lighten => "Осветлить",
-            Self::Darken => "Затемнить",
-            Self::Noise => "Шум",
+    pub fn label(self, lang: Language) -> &'static str {
+        match lang {
+            Language::En => match self {
+                Self::Lighten => "Lighten",
+                Self::Darken => "Darken",
+                Self::Noise => "Noise",
+            },
+            Language::Ru => match self {
+                Self::Lighten => "Осветлить",
+                Self::Darken => "Затемнить",
+                Self::Noise => "Шум",
+            },
         }
     }
 }
@@ -125,7 +153,7 @@ impl Default for ToolSettings {
             brush_shape: BrushShape::Square,
             opacity: 255,
             mirror_x: false,
-            lock_face: true,
+            lock_face: false,
             overwrite_alpha: false,
             bucket_mode: BucketMode::Connected,
             bucket_tolerance: 0,
@@ -152,8 +180,10 @@ pub struct SkinCanvas {
 
     undo_stack: Vec<Vec<[u8; 4]>>,
     redo_stack: Vec<Vec<[u8; 4]>>,
+    clean_undo_len: Option<usize>,
     stroke_snapshot: Option<Vec<[u8; 4]>>,
     stroke_visited: Vec<bool>,
+    stroke_locked_layer: Option<SkinLayer>,
     noise_seed: u32,
 }
 
@@ -168,12 +198,15 @@ impl SkinCanvas {
             clipboard: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            clean_undo_len: Some(0),
             stroke_snapshot: None,
             stroke_visited: vec![false; (SKIN_SIZE * SKIN_SIZE) as usize],
+            stroke_locked_layer: None,
             noise_seed: 0x1234_5678,
         }
     }
 
+    #[cfg(test)]
     pub fn new_blank(model_type: SkinModelType) -> Self {
         Self {
             pixels: vec![[0, 0, 0, 0]; (SKIN_SIZE * SKIN_SIZE) as usize],
@@ -184,8 +217,10 @@ impl SkinCanvas {
             clipboard: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            clean_undo_len: Some(0),
             stroke_snapshot: None,
             stroke_visited: vec![false; (SKIN_SIZE * SKIN_SIZE) as usize],
+            stroke_locked_layer: None,
             noise_seed: 0x1234_5678,
         }
     }
@@ -193,16 +228,17 @@ impl SkinCanvas {
     pub fn reset_to_mannequin(&mut self) {
         self.push_undo_snapshot();
         self.pixels = generate_mannequin_skin(self.model_type);
-        self.bump_version();
+        self.selection = None;
+        self.mark_clean();
+        self.version = self.version.wrapping_add(1);
     }
 
     pub fn reset_to_blank(&mut self) {
         self.push_undo_snapshot();
-        *self = Self {
-            undo_stack: std::mem::take(&mut self.undo_stack),
-            ..Self::new_blank(self.model_type)
-        };
-        self.bump_version();
+        self.pixels = vec![[0, 0, 0, 0]; (SKIN_SIZE * SKIN_SIZE) as usize];
+        self.selection = None;
+        self.mark_clean();
+        self.version = self.version.wrapping_add(1);
     }
 
     pub fn pixel(&self, u: u32, v: u32) -> [u8; 4] {
@@ -224,7 +260,8 @@ impl SkinCanvas {
         if let Some(prev) = self.undo_stack.pop() {
             self.redo_stack.push(self.pixels.clone());
             self.pixels = prev;
-            self.bump_version();
+            self.version = self.version.wrapping_add(1);
+            self.refresh_dirty();
             true
         } else {
             false
@@ -235,7 +272,8 @@ impl SkinCanvas {
         if let Some(next) = self.redo_stack.pop() {
             self.undo_stack.push(self.pixels.clone());
             self.pixels = next;
-            self.bump_version();
+            self.version = self.version.wrapping_add(1);
+            self.refresh_dirty();
             true
         } else {
             false
@@ -245,6 +283,11 @@ impl SkinCanvas {
     pub fn begin_stroke(&mut self) {
         self.stroke_snapshot = Some(self.pixels.clone());
         self.stroke_visited.fill(false);
+        self.stroke_locked_layer = None;
+    }
+
+    pub fn set_stroke_locked_layer(&mut self, layer: Option<SkinLayer>) {
+        self.stroke_locked_layer = layer;
     }
 
     pub fn restore_stroke_preview(&mut self) {
@@ -257,32 +300,55 @@ impl SkinCanvas {
     pub fn end_stroke(&mut self) {
         if let Some(snap) = self.stroke_snapshot.take() {
             if snap != self.pixels {
-                if self.undo_stack.len() >= MAX_HISTORY {
-                    self.undo_stack.remove(0);
-                }
-                self.undo_stack.push(snap);
-                self.redo_stack.clear();
-                self.dirty = true;
+                self.push_undo_state(snap);
+                self.refresh_dirty();
             }
         }
         self.stroke_visited.fill(false);
+        self.stroke_locked_layer = None;
     }
 
     pub fn push_undo_snapshot(&mut self) {
+        let snap = self.pixels.clone();
+        self.push_undo_state(snap);
+    }
+
+    fn push_undo_state(&mut self, state: Vec<[u8; 4]>) {
+        if let Some(clean_len) = self.clean_undo_len {
+            if self.undo_stack.len() < clean_len {
+                self.clean_undo_len = None;
+            }
+        }
         if self.undo_stack.len() >= MAX_HISTORY {
             self.undo_stack.remove(0);
+            if let Some(ref mut clean_len) = self.clean_undo_len {
+                if *clean_len == 0 {
+                    self.clean_undo_len = None;
+                } else {
+                    *clean_len -= 1;
+                }
+            }
         }
-        self.undo_stack.push(self.pixels.clone());
+        self.undo_stack.push(state);
         self.redo_stack.clear();
+    }
+
+    fn mark_clean(&mut self) {
+        self.clean_undo_len = Some(self.undo_stack.len());
+        self.dirty = false;
+    }
+
+    fn refresh_dirty(&mut self) {
+        self.dirty = self.clean_undo_len != Some(self.undo_stack.len());
     }
 
     fn bump_version(&mut self) {
         self.version = self.version.wrapping_add(1);
-        self.dirty = true;
+        self.refresh_dirty();
     }
 
-    pub fn load_from_png(&mut self, path: &Path) -> Result<bool, String> {
-        let img = image::open(path).map_err(|e| format!("Не удалось открыть файл: {e}"))?;
+    pub fn load_from_png(&mut self, path: &Path, lang: Language) -> Result<bool, String> {
+        let img = image::open(path).map_err(|e| lang.failed_to_open_file(&e))?;
         let rgba = img.to_rgba8();
         let (w, h) = rgba.dimensions();
 
@@ -296,20 +362,18 @@ impl SkinCanvas {
             new_pixels = convert_64x32_to_64x64(&raw);
             upgraded = true;
         } else {
-            return Err(format!(
-                "Поддерживаются только скины 64x64 или 64x32 (файл {w}x{h})"
-            ));
+            return Err(lang.unsupported_skin_size(w, h));
         }
 
         self.push_undo_snapshot();
         self.pixels = new_pixels;
         self.selection = None;
         self.version = self.version.wrapping_add(1);
-        self.dirty = false;
+        self.mark_clean();
         Ok(upgraded)
     }
 
-    pub fn save_to_png(&mut self, path: &Path) -> Result<(), String> {
+    pub fn save_to_png(&mut self, path: &Path, lang: Language) -> Result<(), String> {
         let mut img = image::RgbaImage::new(SKIN_SIZE, SKIN_SIZE);
         for y in 0..SKIN_SIZE {
             for x in 0..SKIN_SIZE {
@@ -318,8 +382,8 @@ impl SkinCanvas {
             }
         }
         img.save(path)
-            .map_err(|e| format!("Не удалось сохранить PNG: {e}"))?;
-        self.dirty = false;
+            .map_err(|e| lang.failed_to_save_png(&e))?;
+        self.mark_clean();
         Ok(())
     }
 
@@ -442,6 +506,13 @@ impl SkinCanvas {
                 }
             }
             PaintTool::Eraser => {
+                if let Some(locked_layer) = self.stroke_locked_layer {
+                    if find_face_at_uv(u, v, self.model_type)
+                        .is_some_and(|face| face.box_id.layer() != locked_layer)
+                    {
+                        return false;
+                    }
+                }
                 self.stroke_visited[idx] = true;
                 if settings.opacity >= 255 || settings.overwrite_alpha {
                     [0, 0, 0, 0]
@@ -980,5 +1051,45 @@ mod tests {
         assert_eq!(canvas.pixel(8, 8), blue);
         assert_eq!(canvas.pixel(15, 15), blue);
         assert_eq!(canvas.pixel(16, 8), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn dirty_tracks_edits_and_undo_to_clean_state() {
+        let mut canvas = SkinCanvas::new_blank(SkinModelType::Classic);
+        let settings = ToolSettings::default();
+        assert!(!settings.lock_face);
+        assert!(!canvas.dirty);
+
+        canvas.begin_stroke();
+        canvas.apply_stroke_segment(None, (10, 10), [255, 0, 0, 255], &settings, None);
+        canvas.end_stroke();
+        assert!(canvas.dirty);
+
+        assert!(canvas.undo());
+        assert!(!canvas.dirty);
+
+        assert!(canvas.redo());
+        assert!(canvas.dirty);
+    }
+
+    #[test]
+    fn eraser_locked_to_overlay_does_not_erase_base_layer() {
+        let mut canvas = SkinCanvas::new_blank(SkinModelType::Classic);
+        let mut settings = ToolSettings::default();
+        settings.tool = PaintTool::Eraser;
+        let opaque = [200, 120, 80, 255];
+
+        // Базовый слой Head (8, 8) и второй слой Hat (40, 8)
+        canvas.pixels[(8 * SKIN_SIZE + 8) as usize] = opaque;
+        canvas.pixels[(8 * SKIN_SIZE + 40) as usize] = opaque;
+
+        canvas.begin_stroke();
+        canvas.set_stroke_locked_layer(Some(SkinLayer::Overlay));
+        canvas.apply_stroke_segment(None, (40, 8), [0, 0, 0, 0], &settings, None);
+        canvas.apply_stroke_segment(Some((40, 8)), (8, 8), [0, 0, 0, 0], &settings, None);
+        canvas.end_stroke();
+
+        assert_eq!(canvas.pixel(40, 8), [0, 0, 0, 0]);
+        assert_eq!(canvas.pixel(8, 8), opaque);
     }
 }

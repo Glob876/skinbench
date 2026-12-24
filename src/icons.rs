@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use egui::{Color32, Image, ImageSource, Response, Sense, Ui, Vec2};
 
-use crate::theme::{ACCENT, BG_ACTIVE, BG_HOVER, BG_SURFACE, BORDER, BORDER_STRONG, TEXT_MUTED, TEXT_PRIMARY};
+use crate::theme::{apply_state_layer, blend_color, ThemeColors};
 
 /// Идентификаторы всех встроенных SVG-иконок интерфейса.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +35,8 @@ pub enum IconId {
     Paste,
     Trash,
     ResetCamera,
+    Settings,
+    Home,
 }
 
 impl IconId {
@@ -70,6 +72,8 @@ impl IconId {
             Self::Paste => ("bytes://clipboard-paste.svg", include_bytes!("../assets/icons/clipboard-paste.svg")),
             Self::Trash => ("bytes://trash.svg", include_bytes!("../assets/icons/trash.svg")),
             Self::ResetCamera => ("bytes://rotate-ccw.svg", include_bytes!("../assets/icons/rotate-ccw.svg")),
+            Self::Settings => ("bytes://settings.svg", include_bytes!("../assets/icons/settings.svg")),
+            Self::Home => ("bytes://home.svg", include_bytes!("../assets/icons/home.svg")),
         };
 
         ImageSource::Bytes {
@@ -85,9 +89,10 @@ impl IconId {
     }
 }
 
-/// Рисует компактную квадратную кнопку с SVG-иконкой (для тулбаров и панели инструментов).
+/// Рисует кнопку с SVG-иконкой в стиле Material Design 3 (без жёстких рамок, с тональным контейнером).
 pub fn icon_button(
     ui: &mut Ui,
+    theme: &ThemeColors,
     icon: IconId,
     button_size: f32,
     icon_size: f32,
@@ -100,44 +105,124 @@ pub fn icon_button(
     let (rect, response) = ui.allocate_exact_size(desired_size, sense);
 
     if ui.is_rect_visible(rect) {
-        let bg_color = if !enabled {
-            BG_SURFACE
-        } else if selected {
-            BG_ACTIVE
-        } else if response.hovered() {
-            BG_HOVER
-        } else {
-            BG_SURFACE
-        };
-
-        let border_color = if selected {
-            ACCENT
-        } else if response.hovered() && enabled {
-            BORDER_STRONG
-        } else {
-            BORDER
-        };
-
-        let tint = if !enabled {
-            Color32::from_rgb(65, 65, 75)
-        } else if selected {
-            TEXT_PRIMARY
-        } else if response.hovered() {
-            TEXT_PRIMARY
-        } else {
-            TEXT_MUTED
-        };
-
-        ui.painter().rect(
-            rect,
-            4.0,
-            bg_color,
-            egui::Stroke::new(1.0, border_color),
-            egui::StrokeKind::Inside,
+        let ctx = ui.ctx();
+        let hover_t = ctx.animate_bool_with_time(
+            response.id.with("hover"),
+            response.hovered() && enabled,
+            0.14,
+        );
+        let active_t = ctx.animate_bool_with_time(response.id.with("active"), selected, 0.16);
+        let press_t = ctx.animate_bool_with_time(
+            response.id.with("press"),
+            response.is_pointer_button_down_on() && enabled,
+            0.08,
         );
 
-        let icon_rect = egui::Rect::from_center_size(rect.center(), Vec2::splat(icon_size));
-        icon.image(icon_size, tint).paint_at(ui, icon_rect);
+        let idle_bg = theme.surface_container_high;
+        let hover_bg = apply_state_layer(idle_bg, theme.on_surface, 0.08);
+        let base_bg = if enabled {
+            blend_color(idle_bg, hover_bg, hover_t)
+        } else {
+            theme.surface_container_low
+        };
+        let selected_bg = apply_state_layer(
+            theme.secondary_container,
+            theme.on_secondary_container,
+            hover_t * 0.08,
+        );
+        let bg_color = blend_color(base_bg, selected_bg, active_t);
+
+        let tint = if !enabled {
+            theme.text_disabled
+        } else {
+            let idle_or_hover =
+                blend_color(theme.on_surface_variant, theme.on_surface, hover_t);
+            blend_color(idle_or_hover, theme.on_secondary_container, active_t)
+        };
+
+        let visual_rect = rect.shrink(press_t * 0.8);
+        let radius = (button_size * 0.36).min(14.0);
+        ui.painter().rect_filled(visual_rect, radius, bg_color);
+
+        let animated_icon_size = icon_size * (1.0 - press_t * 0.06);
+        let icon_rect = egui::Rect::from_center_size(
+            visual_rect.center(),
+            Vec2::splat(animated_icon_size),
+        );
+        icon.image(animated_icon_size, tint).paint_at(ui, icon_rect);
+    }
+
+    if tooltip.is_empty() {
+        response
+    } else {
+        response.on_hover_text(tooltip)
+    }
+}
+
+/// Кнопка инструмента для левой панели Navigation Rail с капсульным индикатором M3.
+pub fn rail_icon_button(
+    ui: &mut Ui,
+    theme: &ThemeColors,
+    icon: IconId,
+    width: f32,
+    height: f32,
+    icon_size: f32,
+    selected: bool,
+    tooltip: &str,
+) -> Response {
+    let desired_size = Vec2::new(width, height);
+    let (rect, response) = ui.allocate_exact_size(desired_size, Sense::click());
+
+    if ui.is_rect_visible(rect) {
+        let ctx = ui.ctx();
+        let hover_t = ctx.animate_bool_with_time(response.id.with("rail_hover"), response.hovered(), 0.14);
+        let active_t = ctx.animate_bool_with_time(response.id.with("rail_active"), selected, 0.18);
+        let press_t = ctx.animate_bool_with_time(
+            response.id.with("rail_press"),
+            response.is_pointer_button_down_on(),
+            0.08,
+        );
+
+        let draw_rect = rect.shrink(press_t * 0.7);
+        let pill_radius = draw_rect.height() * 0.5;
+
+        if hover_t > 0.01 && active_t < 0.99 {
+            let hover_alpha = (22.0 * hover_t * (1.0 - active_t)).round() as u8;
+            let hover_fill = Color32::from_rgba_unmultiplied(
+                theme.on_surface.r(),
+                theme.on_surface.g(),
+                theme.on_surface.b(),
+                hover_alpha,
+            );
+            ui.painter()
+                .rect_filled(draw_rect, pill_radius, hover_fill);
+        }
+
+        if active_t > 0.01 {
+            // Индикатор плавно расширяется от центра при активации, как в M3 Navigation Rail
+            let indicator_w = draw_rect.width() * (0.45 + 0.55 * active_t);
+            let indicator_rect = egui::Rect::from_center_size(
+                draw_rect.center(),
+                Vec2::new(indicator_w, draw_rect.height()),
+            );
+            let fill = Color32::from_rgba_unmultiplied(
+                theme.secondary_container.r(),
+                theme.secondary_container.g(),
+                theme.secondary_container.b(),
+                (255.0 * active_t).round() as u8,
+            );
+            ui.painter()
+                .rect_filled(indicator_rect, pill_radius, fill);
+        }
+
+        let idle_or_hover = blend_color(theme.on_surface_variant, theme.on_surface, hover_t);
+        let tint = blend_color(idle_or_hover, theme.on_secondary_container, active_t);
+        let animated_size = icon_size * (1.0 - press_t * 0.06);
+        let icon_rect = egui::Rect::from_center_size(
+            draw_rect.center(),
+            Vec2::splat(animated_size),
+        );
+        icon.image(animated_size, tint).paint_at(ui, icon_rect);
     }
 
     if tooltip.is_empty() {
@@ -150,26 +235,39 @@ pub fn icon_button(
 /// Рисует лёгкую кнопку-иконку без фона (для строк Outliner: глаз, изоляция).
 pub fn inline_icon_button(
     ui: &mut Ui,
+    theme: &ThemeColors,
     icon: IconId,
     size: f32,
     active: bool,
     tint_active: Color32,
     tooltip: &str,
 ) -> Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size + 4.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size + 6.0), Sense::click());
     if ui.is_rect_visible(rect) {
-        if response.hovered() {
-            ui.painter().rect_filled(rect, 3.0, BG_HOVER);
+        let ctx = ui.ctx();
+        let hover_t = ctx.animate_bool_with_time(response.id.with("hover"), response.hovered(), 0.14);
+        let active_t = ctx.animate_bool_with_time(response.id.with("active"), active, 0.16);
+        let press_t = ctx.animate_bool_with_time(
+            response.id.with("press"),
+            response.is_pointer_button_down_on(),
+            0.08,
+        );
+
+        if hover_t > 0.01 {
+            let hover_bg = Color32::from_rgba_unmultiplied(
+                theme.on_surface.r(),
+                theme.on_surface.g(),
+                theme.on_surface.b(),
+                (24.0 * hover_t).round() as u8,
+            );
+            ui.painter()
+                .rect_filled(rect, rect.height() * 0.5, hover_bg);
         }
-        let tint = if active {
-            tint_active
-        } else if response.hovered() {
-            TEXT_PRIMARY
-        } else {
-            Color32::from_rgb(78, 78, 90)
-        };
-        let icon_rect = egui::Rect::from_center_size(rect.center(), Vec2::splat(size));
-        icon.image(size, tint).paint_at(ui, icon_rect);
+        let idle_or_hover = blend_color(theme.text_disabled, theme.on_surface, hover_t);
+        let tint = blend_color(idle_or_hover, tint_active, active_t);
+        let animated_size = size * (1.0 - press_t * 0.08);
+        let icon_rect = egui::Rect::from_center_size(rect.center(), Vec2::splat(animated_size));
+        icon.image(animated_size, tint).paint_at(ui, icon_rect);
     }
     response.on_hover_text(tooltip)
 }

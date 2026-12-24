@@ -1,7 +1,9 @@
 use egui::{Color32, ColorImage, Pos2, Rect, Sense, TextureHandle, TextureOptions, Ui, Vec2};
 
+use crate::i18n::Language;
 use crate::icons::{icon_button, IconId};
-use crate::theme::{ACCENT, BG_SURFACE, BORDER, BORDER_STRONG, TEXT_MUTED, TEXT_PRIMARY};
+use crate::m3::m3_slider_f32;
+use crate::theme::ThemeColors;
 
 pub struct ColorState {
     pub primary: [u8; 4],
@@ -20,11 +22,11 @@ pub struct ColorState {
 
 impl Default for ColorState {
     fn default() -> Self {
-        let initial = [59, 130, 246, 255];
+        let initial = [28, 178, 92, 255];
         let (h, s, v) = rgb_to_hsv(initial[0], initial[1], initial[2]);
         Self {
             primary: initial,
-            secondary: [234, 234, 239, 255],
+            secondary: [233, 240, 235, 255],
             hue: h,
             sat: s,
             val: v,
@@ -100,7 +102,8 @@ impl ColorState {
         self.hex_input = format_hex(self.primary);
     }
 
-    pub fn ui(&mut self, ui: &mut Ui) {
+    pub fn ui(&mut self, ui: &mut Ui, theme: &ThemeColors, lang: Language, swap_hotkey: &str) {
+        let s = lang.strings();
         let available_w = ui.available_width().max(120.0);
         let sv_height = (available_w * 0.62).clamp(110.0, 160.0);
         let bar_width = 14.0;
@@ -124,7 +127,7 @@ impl ColorState {
                 );
             }
             ui.painter()
-                .rect_stroke(sv_rect, 2.0, egui::Stroke::new(1.0, BORDER), egui::StrokeKind::Inside);
+                .rect_stroke(sv_rect, 8.0, egui::Stroke::new(1.0, theme.outline_variant), egui::StrokeKind::Inside);
 
             if sv_resp.dragged() || sv_resp.clicked() {
                 if let Some(pos) = sv_resp.interact_pointer_pos() {
@@ -155,7 +158,7 @@ impl ColorState {
                 );
             }
             ui.painter()
-                .rect_stroke(hue_rect, 2.0, egui::Stroke::new(1.0, BORDER), egui::StrokeKind::Inside);
+                .rect_stroke(hue_rect, 7.0, egui::Stroke::new(1.0, theme.outline_variant), egui::StrokeKind::Inside);
 
             if hue_resp.dragged() || hue_resp.clicked() {
                 if let Some(pos) = hue_resp.interact_pointer_pos() {
@@ -178,17 +181,19 @@ impl ColorState {
             // Primary & Secondary
             let swatch_size = Vec2::splat(22.0);
             let (p_rect, p_resp) = ui.allocate_exact_size(swatch_size, Sense::click());
-            draw_rgba_swatch(ui, p_rect, self.primary, true);
-            p_resp.on_hover_text("Основной цвет");
+            draw_rgba_swatch(ui, theme, p_rect, self.primary, true);
+            p_resp.on_hover_text(s.primary_color);
 
+            let swap_tip = format!("{} ({swap_hotkey})", s.swap_colors);
             if icon_button(
                 ui,
+                theme,
                 IconId::SwapColors,
                 22.0,
                 13.0,
                 false,
                 true,
-                "Поменять цвета местами (X)",
+                &swap_tip,
             )
             .clicked()
             {
@@ -196,8 +201,8 @@ impl ColorState {
             }
 
             let (s_rect, s_resp) = ui.allocate_exact_size(swatch_size, Sense::click());
-            draw_rgba_swatch(ui, s_rect, self.secondary, false);
-            if s_resp.on_hover_text("Вторичный цвет (клик — сделать основным)").clicked() {
+            draw_rgba_swatch(ui, theme, s_rect, self.secondary, false);
+            if s_resp.on_hover_text(s.secondary_color).clicked() {
                 self.swap_slots();
             }
 
@@ -221,19 +226,17 @@ impl ColorState {
 
         // Непрозрачность цвета (Alpha)
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Альфа").color(TEXT_MUTED).size(11.5));
-            let mut a = self.alpha as u32;
-            let slider = egui::Slider::new(&mut a, 0..=255)
-                .show_value(false)
-                .trailing_fill(true);
-            if ui.add_sized([ui.available_width() - 36.0, 16.0], slider).changed() {
-                self.alpha = a as u8;
+            ui.label(egui::RichText::new(s.alpha_label).color(theme.on_surface_variant).size(11.5));
+            let mut a = self.alpha as f32;
+            let slider_w = (ui.available_width() - 40.0).max(60.0);
+            if m3_slider_f32(ui, theme, &mut a, 0.0..=255.0, slider_w).changed() {
+                self.alpha = a.round().clamp(0.0, 255.0) as u8;
                 self.sync_from_hsva();
             }
             ui.label(
                 egui::RichText::new(format!("{:>3}%", ((self.alpha as u32 * 100) / 255)))
                     .monospace()
-                    .color(TEXT_PRIMARY)
+                    .color(theme.on_surface)
                     .size(11.5),
             );
         });
@@ -241,14 +244,14 @@ impl ColorState {
         ui.add_space(4.0);
 
         // Палитра (16 базовых + до 8 недавних)
-        draw_swatch_grid(ui, "Палитра", &self.palette.clone(), |c| {
+        draw_swatch_grid(ui, theme, s.palette_title, &self.palette.clone(), |c| {
             self.set_primary_rgba(c);
         });
 
         if !self.recent.is_empty() {
             ui.add_space(3.0);
             let recent = self.recent.clone();
-            draw_swatch_grid(ui, "Недавние", &recent, |c| {
+            draw_swatch_grid(ui, theme, s.recent_title, &recent, |c| {
                 self.set_primary_rgba(c);
             });
         }
@@ -292,11 +295,12 @@ impl ColorState {
 
 fn draw_swatch_grid(
     ui: &mut Ui,
+    theme: &ThemeColors,
     title: &str,
     colors: &[[u8; 4]],
     mut on_pick: impl FnMut([u8; 4]),
 ) {
-    ui.label(egui::RichText::new(title).color(TEXT_MUTED).size(11.0));
+    ui.label(egui::RichText::new(title).color(theme.text_muted).size(11.0));
     let cols = 8;
     let cell = 17.0;
     let gap = 3.0;
@@ -306,7 +310,7 @@ fn draw_swatch_grid(
             ui.spacing_mut().item_spacing.x = gap;
             for &c in row {
                 let (rect, resp) = ui.allocate_exact_size(Vec2::splat(cell), Sense::click());
-                draw_rgba_swatch(ui, rect, c, false);
+                draw_rgba_swatch(ui, theme, rect, c, false);
                 if resp.hovered() {
                     ui.painter().rect_stroke(
                         rect,
@@ -323,14 +327,18 @@ fn draw_swatch_grid(
     }
 }
 
-fn draw_rgba_swatch(ui: &mut Ui, rect: Rect, rgba: [u8; 4], active: bool) {
-    ui.painter().rect_filled(rect, 3.0, BG_SURFACE);
-    let inner = rect.shrink(1.0);
+fn draw_rgba_swatch(ui: &mut Ui, theme: &ThemeColors, rect: Rect, rgba: [u8; 4], active: bool) {
+    ui.painter().rect_filled(rect, 6.0, theme.surface_container_high);
+    let inner = rect.shrink(1.5);
     ui.painter()
-        .rect_filled(inner, 2.0, Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]));
-    let stroke_col = if active { ACCENT } else { BORDER_STRONG };
-    ui.painter()
-        .rect_stroke(rect, 3.0, egui::Stroke::new(1.0, stroke_col), egui::StrokeKind::Inside);
+        .rect_filled(inner, 4.5, Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]));
+    if active {
+        ui.painter()
+            .rect_stroke(rect, 6.0, egui::Stroke::new(2.0, theme.primary), egui::StrokeKind::Inside);
+    } else {
+        ui.painter()
+            .rect_stroke(rect, 6.0, egui::Stroke::new(1.0, theme.outline_variant), egui::StrokeKind::Inside);
+    }
 }
 
 fn rgb_to_hsv(r: u8, g: u8, b: u8) -> (f32, f32, f32) {

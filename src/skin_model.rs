@@ -1,5 +1,7 @@
 use glam::{Mat4, Vec3};
 
+use crate::i18n::Language;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SkinModelType {
     Classic,
@@ -30,11 +32,18 @@ pub enum SkinPose {
 }
 
 impl SkinPose {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Stand => "Стоит",
-            Self::Walk => "Ходьба",
-            Self::TPose => "Т-поза",
+    pub fn label(self, lang: Language) -> &'static str {
+        match lang {
+            Language::En => match self {
+                Self::Stand => "Stand",
+                Self::Walk => "Walk",
+                Self::TPose => "T-Pose",
+            },
+            Language::Ru => match self {
+                Self::Stand => "Стоит",
+                Self::Walk => "Ходьба",
+                Self::TPose => "Т-поза",
+            },
         }
     }
 }
@@ -112,20 +121,86 @@ impl BoxId {
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self, lang: Language) -> &'static str {
+        match lang {
+            Language::En => match self {
+                Self::Head => "Head",
+                Self::Hat => "Hat",
+                Self::Torso => "Torso",
+                Self::Jacket => "Jacket",
+                Self::RightArm => "Right Arm",
+                Self::RightSleeve => "R. Sleeve",
+                Self::LeftArm => "Left Arm",
+                Self::LeftSleeve => "L. Sleeve",
+                Self::RightLeg => "Right Leg",
+                Self::RightPant => "R. Pant",
+                Self::LeftLeg => "Left Leg",
+                Self::LeftPant => "L. Pant",
+            },
+            Language::Ru => match self {
+                Self::Head => "Голова",
+                Self::Hat => "Шляпа",
+                Self::Torso => "Торс",
+                Self::Jacket => "Куртка",
+                Self::RightArm => "Пр. рука",
+                Self::RightSleeve => "Пр. рукав",
+                Self::LeftArm => "Лв. рука",
+                Self::LeftSleeve => "Лв. рукав",
+                Self::RightLeg => "Пр. нога",
+                Self::RightPant => "Пр. штанина",
+                Self::LeftLeg => "Лв. нога",
+                Self::LeftPant => "Лв. штанина",
+            },
+        }
+    }
+
+    pub fn short_label(self, lang: Language) -> &'static str {
+        match lang {
+            Language::En => match self {
+                Self::Head => "Head",
+                Self::Hat => "Hat",
+                Self::Torso => "Torso",
+                Self::Jacket => "Jacket",
+                Self::RightArm => "R.Arm",
+                Self::RightSleeve => "R.Slv",
+                Self::LeftArm => "L.Arm",
+                Self::LeftSleeve => "L.Slv",
+                Self::RightLeg => "R.Leg",
+                Self::RightPant => "R.Pnt",
+                Self::LeftLeg => "L.Leg",
+                Self::LeftPant => "L.Pnt",
+            },
+            Language::Ru => match self {
+                Self::Head => "Голова",
+                Self::Hat => "Шляпа",
+                Self::Torso => "Торс",
+                Self::Jacket => "Куртка",
+                Self::RightArm => "П.Рука",
+                Self::RightSleeve => "П.Рукав",
+                Self::LeftArm => "Л.Рука",
+                Self::LeftSleeve => "Л.Рукав",
+                Self::RightLeg => "П.Нога",
+                Self::RightPant => "П.Штан",
+                Self::LeftLeg => "Л.Нога",
+                Self::LeftPant => "Л.Штан",
+            },
+        }
+    }
+
+    pub fn index(self) -> usize {
         match self {
-            Self::Head => "Голова",
-            Self::Hat => "Шляпа",
-            Self::Torso => "Торс",
-            Self::Jacket => "Куртка",
-            Self::RightArm => "Пр. рука",
-            Self::RightSleeve => "Пр. рукав",
-            Self::LeftArm => "Лв. рука",
-            Self::LeftSleeve => "Лв. рукав",
-            Self::RightLeg => "Пр. нога",
-            Self::RightPant => "Пр. штанина",
-            Self::LeftLeg => "Лв. нога",
-            Self::LeftPant => "Лв. штанина",
+            Self::Head => 0,
+            Self::Hat => 1,
+            Self::Torso => 2,
+            Self::Jacket => 3,
+            Self::RightArm => 4,
+            Self::RightSleeve => 5,
+            Self::LeftArm => 6,
+            Self::LeftSleeve => 7,
+            Self::RightLeg => 8,
+            Self::RightPant => 9,
+            Self::LeftLeg => 10,
+            Self::LeftPant => 11,
         }
     }
 
@@ -164,14 +239,24 @@ impl FaceDir {
         FaceDir::Bottom,
     ];
 
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Front => "Перед",
-            Self::Back => "Зад",
-            Self::Right => "Пр. бок",
-            Self::Left => "Лв. бок",
-            Self::Top => "Верх",
-            Self::Bottom => "Низ",
+    pub fn label(self, lang: Language) -> &'static str {
+        match lang {
+            Language::En => match self {
+                Self::Front => "Front",
+                Self::Back => "Back",
+                Self::Right => "Right",
+                Self::Left => "Left",
+                Self::Top => "Top",
+                Self::Bottom => "Bottom",
+            },
+            Language::Ru => match self {
+                Self::Front => "Перед",
+                Self::Back => "Зад",
+                Self::Right => "Пр. бок",
+                Self::Left => "Лв. бок",
+                Self::Top => "Верх",
+                Self::Bottom => "Низ",
+            },
         }
     }
 
@@ -531,7 +616,6 @@ pub struct UvRegionSummary {
     pub v: u32,
     pub w: u32,
     pub h: u32,
-    pub short_name: &'static str,
 }
 
 pub fn uv_region_summaries(model: SkinModelType) -> Vec<UvRegionSummary> {
@@ -542,27 +626,12 @@ pub fn uv_region_summaries(model: SkinModelType) -> Vec<UvRegionSummary> {
             let [w, h, d] = b.size_px;
             let total_w = 2 * d + 2 * w;
             let total_h = d + h;
-            let short_name = match b.id {
-                BoxId::Head => "Голова",
-                BoxId::Hat => "Шляпа",
-                BoxId::Torso => "Торс",
-                BoxId::Jacket => "Куртка",
-                BoxId::RightArm => "П.Рука",
-                BoxId::RightSleeve => "П.Рукав",
-                BoxId::LeftArm => "Л.Рука",
-                BoxId::LeftSleeve => "Л.Рукав",
-                BoxId::RightLeg => "П.Нога",
-                BoxId::RightPant => "П.Штан",
-                BoxId::LeftLeg => "Л.Нога",
-                BoxId::LeftPant => "Л.Штан",
-            };
             UvRegionSummary {
                 box_id: b.id,
                 u: b.uv_origin[0],
                 v: b.uv_origin[1],
                 w: total_w,
                 h: total_h,
-                short_name,
             }
         })
         .collect()
@@ -610,120 +679,60 @@ pub fn convert_64x32_to_64x64(src: &[[u8; 4]]) -> Vec<[u8; 4]> {
     dst
 }
 
-/// Генерирует минималистичный базовый манекен скина (чтобы модель была сразу читаемой).
+/// Генерирует встроенный стартовый скин (64×64) из assets/default_skin.png.
 pub fn generate_mannequin_skin(model: SkinModelType) -> Vec<[u8; 4]> {
-    let mut pixels = vec![[0, 0, 0, 0]; 64 * 64];
-    let boxes = build_skin_boxes(model);
-
-    let fill_rect = |buf: &mut Vec<[u8; 4]>, r: FaceUvRect, color: [u8; 4], shade_border: bool| {
-        for ly in 0..r.h {
-            for lx in 0..r.w {
-                let is_edge = lx == 0 || ly == 0 || lx + 1 == r.w || ly + 1 == r.h;
-                let mut c = color;
-                if shade_border && is_edge {
-                    c[0] = c[0].saturating_sub(14);
-                    c[1] = c[1].saturating_sub(14);
-                    c[2] = c[2].saturating_sub(14);
-                }
-                let u = r.u + lx;
-                let v = r.v + ly;
-                buf[(v * 64 + u) as usize] = c;
+    const DEFAULT_SKIN_BYTES: &[u8] = include_bytes!("../assets/default_skin.png");
+    let mut pixels = match image::load_from_memory(DEFAULT_SKIN_BYTES) {
+        Ok(decoded) => {
+            let rgba = decoded.to_rgba8();
+            if rgba.width() == 64 && rgba.height() == 64 {
+                rgba.pixels().map(|p| p.0).collect::<Vec<[u8; 4]>>()
+            } else {
+                vec![[0, 0, 0, 0]; 64 * 64]
             }
         }
+        Err(_) => vec![[0, 0, 0, 0]; 64 * 64],
     };
 
-    for b in &boxes {
-        if b.id.layer() == SkinLayer::Overlay {
-            continue;
-        }
-        let base_color = match b.id.part() {
-            BodyPartId::Head => [216, 178, 152, 255],
-            BodyPartId::Torso => [64, 114, 156, 255],
-            BodyPartId::RightArm | BodyPartId::LeftArm => [198, 160, 134, 255],
-            BodyPartId::RightLeg | BodyPartId::LeftLeg => [52, 58, 74, 255],
-        };
-        for face in FaceDir::ALL {
-            let rect = b.face_uv(face);
-            let mut face_color = base_color;
-            // Рукава футболки на верхней трети рук
-            if matches!(b.id.part(), BodyPartId::RightArm | BodyPartId::LeftArm) {
-                fill_rect(&mut pixels, rect, face_color, true);
-                if matches!(face, FaceDir::Front | FaceDir::Back | FaceDir::Left | FaceDir::Right | FaceDir::Top) {
-                    let sleeve_h = if face == FaceDir::Top { rect.h } else { 4 };
-                    for ly in 0..sleeve_h {
-                        for lx in 0..rect.w {
-                            let is_edge = lx == 0 || ly == 0 || lx + 1 == rect.w;
-                            let mut sc: [u8; 4] = [64, 114, 156, 255];
-                            if is_edge {
-                                sc[0] = sc[0].saturating_sub(14);
-                                sc[1] = sc[1].saturating_sub(14);
-                                sc[2] = sc[2].saturating_sub(14);
-                            }
-                            pixels[((rect.v + ly) * 64 + rect.u + lx) as usize] = sc;
-                        }
+    // Для Slim (3px) сжимаем UV-области рук с 4px до 3px по ширине
+    if model == SkinModelType::Slim {
+        let classic_boxes = build_skin_boxes(SkinModelType::Classic);
+        let slim_boxes = build_skin_boxes(SkinModelType::Slim);
+        let source = pixels.clone();
+        let arm_ids = [
+            BoxId::RightArm,
+            BoxId::RightSleeve,
+            BoxId::LeftArm,
+            BoxId::LeftSleeve,
+        ];
+        for arm_id in arm_ids {
+            let classic_box = classic_boxes.iter().find(|b| b.id == arm_id).unwrap();
+            let slim_box = slim_boxes.iter().find(|b| b.id == arm_id).unwrap();
+            for face in FaceDir::ALL {
+                let cr = classic_box.face_uv(face);
+                for ly in 0..cr.h {
+                    for lx in 0..cr.w {
+                        pixels[((cr.v + ly) * 64 + cr.u + lx) as usize] = [0, 0, 0, 0];
                     }
                 }
-                continue;
             }
-
-            if face == FaceDir::Bottom {
-                face_color = [
-                    face_color[0].saturating_sub(24),
-                    face_color[1].saturating_sub(24),
-                    face_color[2].saturating_sub(24),
-                    255,
-                ];
-            }
-            fill_rect(&mut pixels, rect, face_color, true);
-        }
-    }
-
-    // Волосы и простые глаза на голове, чтобы сразу было понятно где перед/зад
-    let head_box = boxes.iter().find(|b| b.id == BoxId::Head).unwrap();
-    let head_top = head_box.face_uv(FaceDir::Top);
-    let hair = [58, 44, 36, 255];
-    fill_rect(&mut pixels, head_top, hair, false);
-
-    let head_back = head_box.face_uv(FaceDir::Back);
-    fill_rect(&mut pixels, head_back, hair, false);
-
-    for side_face in [FaceDir::Left, FaceDir::Right] {
-        let r = head_box.face_uv(side_face);
-        for ly in 0..3 {
-            for lx in 0..r.w {
-                pixels[((r.v + ly) * 64 + r.u + lx) as usize] = hair;
-            }
-        }
-    }
-
-    let head_front = head_box.face_uv(FaceDir::Front);
-    for lx in 0..head_front.w {
-        pixels[(head_front.v * 64 + head_front.u + lx) as usize] = hair;
-    }
-    // Глаза
-    let white = [240, 240, 245, 255];
-    let iris = [62, 108, 178, 255];
-    let fx = head_front.u;
-    let fy = head_front.v;
-    pixels[((fy + 4) * 64 + fx + 1) as usize] = white;
-    pixels[((fy + 4) * 64 + fx + 2) as usize] = iris;
-    pixels[((fy + 4) * 64 + fx + 5) as usize] = iris;
-    pixels[((fy + 4) * 64 + fx + 6) as usize] = white;
-
-    // Ботинки внизу ног
-    for leg_id in [BoxId::RightLeg, BoxId::LeftLeg] {
-        let leg = boxes.iter().find(|b| b.id == leg_id).unwrap();
-        let shoe = [34, 36, 42, 255];
-        for face in [FaceDir::Front, FaceDir::Back, FaceDir::Left, FaceDir::Right] {
-            let r = leg.face_uv(face);
-            for ly in (r.h - 2)..r.h {
-                for lx in 0..r.w {
-                    pixels[((r.v + ly) * 64 + r.u + lx) as usize] = shoe;
+            for face in FaceDir::ALL {
+                let cr = classic_box.face_uv(face);
+                let sr = slim_box.face_uv(face);
+                for ly in 0..sr.h {
+                    for lx in 0..sr.w {
+                        let sx = if cr.w == 4 && sr.w == 3 {
+                            if lx == 2 { 3 } else { lx }
+                        } else {
+                            lx.min(cr.w - 1)
+                        };
+                        let sy = ly.min(cr.h - 1);
+                        pixels[((sr.v + ly) * 64 + sr.u + lx) as usize] =
+                            source[((cr.v + sy) * 64 + cr.u + sx) as usize];
+                    }
                 }
             }
         }
-        let bottom = leg.face_uv(FaceDir::Bottom);
-        fill_rect(&mut pixels, bottom, [24, 24, 30, 255], false);
     }
 
     pixels

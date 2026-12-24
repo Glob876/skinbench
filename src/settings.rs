@@ -572,20 +572,60 @@ impl AppSettings {
 }
 
 fn config_file_path() -> Option<PathBuf> {
-    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
-        if !xdg.trim().is_empty() {
-            return Some(PathBuf::from(xdg).join("skinbench").join("settings.cfg"));
+    let appdata = std::env::var("APPDATA").ok();
+    let local_appdata = std::env::var("LOCALAPPDATA").ok();
+    let user_profile = std::env::var("USERPROFILE").ok();
+    let xdg = std::env::var("XDG_CONFIG_HOME").ok();
+    let home = std::env::var("HOME").ok();
+
+    let resolved = resolve_config_file_path(
+        cfg!(target_os = "windows"),
+        appdata.as_deref(),
+        local_appdata.as_deref(),
+        user_profile.as_deref(),
+        xdg.as_deref(),
+        home.as_deref(),
+    );
+    resolved
+}
+
+fn resolve_config_file_path(
+    is_windows: bool,
+    appdata: Option<&str>,
+    local_appdata: Option<&str>,
+    user_profile: Option<&str>,
+    xdg: Option<&str>,
+    home: Option<&str>,
+) -> Option<PathBuf> {
+    if is_windows {
+        if let Some(dir) = appdata.filter(|value| !value.trim().is_empty()) {
+            let path = PathBuf::from(dir).join("skinbench").join("settings.cfg");
+            return Some(path);
         }
+        if let Some(dir) = local_appdata.filter(|value| !value.trim().is_empty()) {
+            let path = PathBuf::from(dir).join("skinbench").join("settings.cfg");
+            return Some(path);
+        }
+        if let Some(dir) = user_profile.filter(|value| !value.trim().is_empty()) {
+            let path = PathBuf::from(dir)
+                .join(".config")
+                .join("skinbench")
+                .join("settings.cfg");
+            return Some(path);
+        }
+        return None;
     }
-    if let Ok(home) = std::env::var("HOME") {
-        if !home.trim().is_empty() {
-            return Some(
-                PathBuf::from(home)
-                    .join(".config")
-                    .join("skinbench")
-                    .join("settings.cfg"),
-            );
-        }
+
+    if let Some(dir) = xdg.filter(|value| !value.trim().is_empty()) {
+        let path = PathBuf::from(dir).join("skinbench").join("settings.cfg");
+        return Some(path);
+    }
+    if let Some(dir) = home.filter(|value| !value.trim().is_empty()) {
+        let path = PathBuf::from(dir)
+            .join(".config")
+            .join("skinbench")
+            .join("settings.cfg");
+        return Some(path);
     }
     None
 }
@@ -894,5 +934,89 @@ mod tests {
     fn default_language_is_english() {
         let settings = AppSettings::default();
         assert_eq!(settings.language, Language::En);
+    }
+
+    #[test]
+    fn resolve_config_path_windows_prefers_appdata() {
+        let path = resolve_config_file_path(
+            true,
+            Some("C:\\Users\\Test\\AppData\\Roaming"),
+            Some("C:\\Users\\Test\\AppData\\Local"),
+            Some("C:\\Users\\Test"),
+            None,
+            None,
+        );
+        assert_eq!(
+            path,
+            Some(
+                PathBuf::from("C:\\Users\\Test\\AppData\\Roaming")
+                    .join("skinbench")
+                    .join("settings.cfg")
+            )
+        );
+    }
+
+    #[test]
+    fn resolve_config_path_windows_fallbacks() {
+        let local_path = resolve_config_file_path(
+            true,
+            Some("   "),
+            Some("C:\\Users\\Test\\AppData\\Local"),
+            Some("C:\\Users\\Test"),
+            None,
+            None,
+        );
+        assert_eq!(
+            local_path,
+            Some(
+                PathBuf::from("C:\\Users\\Test\\AppData\\Local")
+                    .join("skinbench")
+                    .join("settings.cfg")
+            )
+        );
+
+        let profile_path = resolve_config_file_path(
+            true,
+            None,
+            None,
+            Some("C:\\Users\\Test"),
+            None,
+            None,
+        );
+        assert_eq!(
+            profile_path,
+            Some(
+                PathBuf::from("C:\\Users\\Test")
+                    .join(".config")
+                    .join("skinbench")
+                    .join("settings.cfg")
+            )
+        );
+    }
+
+    #[test]
+    fn resolve_config_path_unix_prefers_xdg() {
+        let xdg_path = resolve_config_file_path(
+            false,
+            Some("C:\\Ignored"),
+            None,
+            None,
+            Some("/tmp/xdg"),
+            Some("/home/test"),
+        );
+        assert_eq!(xdg_path, Some(PathBuf::from("/tmp/xdg/skinbench/settings.cfg")));
+
+        let home_path = resolve_config_file_path(
+            false,
+            None,
+            None,
+            None,
+            Some(""),
+            Some("/home/test"),
+        );
+        assert_eq!(
+            home_path,
+            Some(PathBuf::from("/home/test/.config/skinbench/settings.cfg"))
+        );
     }
 }

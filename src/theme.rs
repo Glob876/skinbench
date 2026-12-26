@@ -262,7 +262,8 @@ impl ThemeColors {
             self.secondary_container = blend_color(self.surface_container_high, self.accent, 0.22);
             self.on_secondary_container = blend_color(self.accent, Color32::WHITE, 0.76);
 
-            self.outline_variant = blend_color(self.surface_container_highest, Color32::WHITE, 0.07);
+            self.outline_variant =
+                blend_color(self.surface_container_highest, Color32::WHITE, 0.07);
             self.outline = blend_color(self.surface_container_highest, Color32::WHITE, 0.24);
             self.border = self.outline_variant;
             self.border_strong = self.outline;

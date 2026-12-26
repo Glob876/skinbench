@@ -1,6 +1,6 @@
 use egui::{Color32, CornerRadius, Frame, Margin, Rect, Response, Sense, Stroke, Ui, Vec2};
 
-use crate::theme::{apply_state_layer, blend_color, ThemeColors};
+use crate::theme::{ThemeColors, apply_state_layer, blend_color};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum M3ButtonKind {
@@ -25,7 +25,11 @@ pub fn m3_button(
         .layout_no_wrap(label.to_owned(), font.clone(), theme.on_surface);
     let height = 34.0;
     let desired = egui::vec2((galley.size().x + 28.0).max(min_width), height);
-    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
     let (rect, resp) = ui.allocate_exact_size(desired, sense);
 
     if ui.is_rect_visible(rect) {
@@ -39,7 +43,12 @@ pub fn m3_button(
         );
 
         let (base_bg, state_tint, base_fg, stroke) = match kind {
-            M3ButtonKind::Filled => (theme.primary, theme.on_primary, theme.on_primary, Stroke::NONE),
+            M3ButtonKind::Filled => (
+                theme.primary,
+                theme.on_primary,
+                theme.on_primary,
+                Stroke::NONE,
+            ),
             M3ButtonKind::FilledTonal => (
                 theme.secondary_container,
                 theme.on_secondary_container,
@@ -89,18 +98,46 @@ pub fn m3_button(
 
         let draw_rect = rect.shrink(press_t * 0.7);
         let radius = draw_rect.height() * 0.5;
-        ui.painter().rect(
-            draw_rect,
-            radius,
-            bg,
-            stroke,
-            egui::StrokeKind::Inside,
-        );
         ui.painter()
-            .text(draw_rect.center(), egui::Align2::CENTER_CENTER, label, font, fg);
+            .rect(draw_rect, radius, bg, stroke, egui::StrokeKind::Inside);
+        ui.painter().text(
+            draw_rect.center(),
+            egui::Align2::CENTER_CENTER,
+            label,
+            font,
+            fg,
+        );
     }
 
     resp
+}
+
+/// Положение сегмента внутри связанной группы Material 3.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SegmentPosition {
+    Only,
+    First,
+    Middle,
+    Last,
+}
+
+impl SegmentPosition {
+    pub fn from_index(index: usize, len: usize) -> Self {
+        match (index == 0, index + 1 == len) {
+            (true, true) => Self::Only,
+            (true, false) => Self::First,
+            (false, true) => Self::Last,
+            (false, false) => Self::Middle,
+        }
+    }
+
+    fn is_first(self) -> bool {
+        matches!(self, Self::First | Self::Only)
+    }
+
+    fn is_last(self) -> bool {
+        matches!(self, Self::Last | Self::Only)
+    }
 }
 
 /// Отдельный сегмент в группе связанных сегмент-кнопок Material 3 Expressive.
@@ -109,8 +146,7 @@ pub fn m3_segment_item(
     theme: &ThemeColors,
     label: &str,
     selected: bool,
-    is_first: bool,
-    is_last: bool,
+    position: SegmentPosition,
     height: f32,
     min_width: f32,
 ) -> Response {
@@ -150,16 +186,21 @@ pub fn m3_segment_item(
         let outer = (height * 0.5).round() as u8;
         let inner = if selected { 10 } else { 5 };
         let corners = CornerRadius {
-            nw: if is_first { outer } else { inner },
-            sw: if is_first { outer } else { inner },
-            ne: if is_last { outer } else { inner },
-            se: if is_last { outer } else { inner },
+            nw: if position.is_first() { outer } else { inner },
+            sw: if position.is_first() { outer } else { inner },
+            ne: if position.is_last() { outer } else { inner },
+            se: if position.is_last() { outer } else { inner },
         };
 
         let draw_rect = rect.shrink(press_t * 0.5);
         ui.painter().rect_filled(draw_rect, corners, bg);
-        ui.painter()
-            .text(draw_rect.center(), egui::Align2::CENTER_CENTER, label, font, fg);
+        ui.painter().text(
+            draw_rect.center(),
+            egui::Align2::CENTER_CENTER,
+            label,
+            font,
+            fg,
+        );
     }
 
     resp
@@ -272,13 +313,14 @@ pub fn m3_slider_f32(
     let max = *range.end();
     let span = (max - min).max(f32::EPSILON);
 
-    if (resp.dragged() || resp.clicked()) && ui.is_enabled() {
-        if let Some(pos) = resp.interact_pointer_pos() {
-            let pad = 6.0;
-            let track_w = (rect.width() - pad * 2.0).max(1.0);
-            let t = ((pos.x - (rect.left() + pad)) / track_w).clamp(0.0, 1.0);
-            *value = min + t * span;
-        }
+    if (resp.dragged() || resp.clicked())
+        && ui.is_enabled()
+        && let Some(pos) = resp.interact_pointer_pos()
+    {
+        let pad = 6.0;
+        let track_w = (rect.width() - pad * 2.0).max(1.0);
+        let t = ((pos.x - (rect.left() + pad)) / track_w).clamp(0.0, 1.0);
+        *value = min + t * span;
     }
 
     if ui.is_rect_visible(rect) {
@@ -324,7 +366,8 @@ pub fn m3_slider_f32(
         // Выразительный вертикальный ползунок M3 Expressive
         let thumb_w = 4.0 - drag_t * 0.8 + hover_t * 0.5;
         let thumb_h = 16.0 + drag_t * 3.0;
-        let thumb_rect = Rect::from_center_size(egui::pos2(thumb_x, cy), Vec2::new(thumb_w, thumb_h));
+        let thumb_rect =
+            Rect::from_center_size(egui::pos2(thumb_x, cy), Vec2::new(thumb_w, thumb_h));
         ui.painter()
             .rect_filled(thumb_rect, thumb_w * 0.5, theme.primary);
     }

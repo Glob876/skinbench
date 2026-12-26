@@ -62,9 +62,9 @@ impl Language {
 
     pub fn unsaved_prompt_body(self, file_name: &str, action_desc: &str) -> String {
         match self {
-            Self::En => format!(
-                "\"{file_name}\" has unsaved changes. Save them before you {action_desc}?"
-            ),
+            Self::En => {
+                format!("\"{file_name}\" has unsaved changes. Save them before you {action_desc}?")
+            }
             Self::Ru => format!(
                 "В «{file_name}» есть несохранённые изменения. Сохранить их перед тем, как {action_desc}?"
             ),

@@ -109,9 +109,12 @@ impl BoxId {
 
     pub fn layer(self) -> SkinLayer {
         match self {
-            Self::Head | Self::Torso | Self::RightArm | Self::LeftArm | Self::RightLeg | Self::LeftLeg => {
-                SkinLayer::Base
-            }
+            Self::Head
+            | Self::Torso
+            | Self::RightArm
+            | Self::LeftArm
+            | Self::RightLeg
+            | Self::LeftLeg => SkinLayer::Base,
             Self::Hat
             | Self::Jacket
             | Self::RightSleeve

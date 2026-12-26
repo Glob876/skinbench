@@ -5,7 +5,7 @@ use std::time::UNIX_EPOCH;
 use egui::{Color32, InputState, Key};
 
 use crate::i18n::Language;
-use crate::theme::{ThemeColors, ThemePreset, DEFAULT_ACCENT};
+use crate::theme::{DEFAULT_ACCENT, ThemeColors, ThemePreset};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Hotkey {
@@ -411,18 +411,18 @@ impl AppSettings {
                         settings.language = lang;
                     }
                 }
-                "enable_blur" => {
-                    match val.to_ascii_lowercase().as_str() {
-                        "true" | "1" | "yes" => settings.enable_blur = true,
-                        "false" | "0" | "no" => settings.enable_blur = false,
-                        _ => {}
-                    }
-                }
+                "enable_blur" => match val.to_ascii_lowercase().as_str() {
+                    "true" | "1" | "yes" => settings.enable_blur = true,
+                    "false" | "0" | "no" => settings.enable_blur = false,
+                    _ => {}
+                },
                 "recent" => {
                     if let Some((ts_str, raw_path)) = val.split_once('|') {
                         let modified_unix = ts_str.trim().parse::<u64>().unwrap_or(0);
                         let trimmed_path = raw_path.trim();
-                        if !trimmed_path.is_empty() && settings.recent_files.len() < MAX_RECENT_FILES {
+                        if !trimmed_path.is_empty()
+                            && settings.recent_files.len() < MAX_RECENT_FILES
+                        {
                             let path = PathBuf::from(trimmed_path);
                             if !settings.recent_files.iter().any(|e| e.path == path) {
                                 settings.recent_files.push(RecentFileEntry {
@@ -511,10 +511,10 @@ impl AppSettings {
         let Some(path) = config_file_path() else {
             return;
         };
-        if let Some(parent) = path.parent() {
-            if fs::create_dir_all(parent).is_err() {
-                return;
-            }
+        if let Some(parent) = path.parent()
+            && fs::create_dir_all(parent).is_err()
+        {
+            return;
         }
 
         let mut lines = Vec::new();
@@ -522,7 +522,10 @@ impl AppSettings {
         lines.push(format!("language={}", self.language.code()));
         lines.push(format!("enable_blur={}", self.enable_blur));
         lines.push(format!("theme_preset={}", self.theme_preset.id()));
-        lines.push(format!("accent={}", format_hex_rgb(self.theme_colors.accent)));
+        lines.push(format!(
+            "accent={}",
+            format_hex_rgb(self.theme_colors.accent)
+        ));
         lines.push(format!(
             "color_bg_viewport={}",
             format_hex_rgb(self.theme_colors.bg_viewport)
@@ -578,15 +581,14 @@ fn config_file_path() -> Option<PathBuf> {
     let xdg = std::env::var("XDG_CONFIG_HOME").ok();
     let home = std::env::var("HOME").ok();
 
-    let resolved = resolve_config_file_path(
+    resolve_config_file_path(
         cfg!(target_os = "windows"),
         appdata.as_deref(),
         local_appdata.as_deref(),
         user_profile.as_deref(),
         xdg.as_deref(),
         home.as_deref(),
-    );
-    resolved
+    )
 }
 
 fn resolve_config_file_path(
@@ -975,14 +977,8 @@ mod tests {
             )
         );
 
-        let profile_path = resolve_config_file_path(
-            true,
-            None,
-            None,
-            Some("C:\\Users\\Test"),
-            None,
-            None,
-        );
+        let profile_path =
+            resolve_config_file_path(true, None, None, Some("C:\\Users\\Test"), None, None);
         assert_eq!(
             profile_path,
             Some(
@@ -1004,16 +1000,13 @@ mod tests {
             Some("/tmp/xdg"),
             Some("/home/test"),
         );
-        assert_eq!(xdg_path, Some(PathBuf::from("/tmp/xdg/skinbench/settings.cfg")));
-
-        let home_path = resolve_config_file_path(
-            false,
-            None,
-            None,
-            None,
-            Some(""),
-            Some("/home/test"),
+        assert_eq!(
+            xdg_path,
+            Some(PathBuf::from("/tmp/xdg/skinbench/settings.cfg"))
         );
+
+        let home_path =
+            resolve_config_file_path(false, None, None, None, Some(""), Some("/home/test"));
         assert_eq!(
             home_path,
             Some(PathBuf::from("/home/test/.config/skinbench/settings.cfg"))

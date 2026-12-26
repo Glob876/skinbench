@@ -1,14 +1,14 @@
 use egui::{
-    Align2, Color32, ColorImage, FontId, Pos2, Rect, Sense, Stroke, TextureHandle,
-    TextureOptions, Ui, Vec2,
+    Align2, Color32, ColorImage, FontId, Pos2, Rect, Sense, Stroke, TextureHandle, TextureOptions,
+    Ui, Vec2,
 };
 
-use crate::canvas::{PaintTool, SelectionRect, SkinCanvas, ToolSettings, SKIN_SIZE};
+use crate::canvas::{PaintTool, SKIN_SIZE, SelectionRect, SkinCanvas, ToolSettings};
 use crate::color_picker::ColorState;
 use crate::i18n::Language;
-use crate::icons::{icon_button, IconId};
+use crate::icons::{IconId, icon_button};
 use crate::settings::{HotkeyAction, HotkeyMap};
-use crate::skin_model::{find_face_at_uv, uv_region_summaries, FaceUvRect, SkinLayer};
+use crate::skin_model::{FaceUvRect, SkinLayer, find_face_at_uv, uv_region_summaries};
 use crate::theme::ThemeColors;
 
 pub struct UvEditorState {
@@ -45,23 +45,34 @@ impl Default for UvEditorState {
     }
 }
 
+/// Shared editor state passed into the 2D UV view for one frame.
+pub struct UvEditorFrame<'a> {
+    pub theme: &'a ThemeColors,
+    pub lang: Language,
+    pub hotkeys: &'a HotkeyMap,
+    pub canvas: &'a mut SkinCanvas,
+    pub settings: &'a ToolSettings,
+    pub colors: &'a mut ColorState,
+    pub hover_uv: &'a mut Option<(u32, u32)>,
+    pub visibility: &'a [bool; 12],
+}
+
 impl UvEditorState {
     pub fn fit_to_view(&mut self) {
         self.fit_on_next_frame = true;
     }
 
-    pub fn ui(
-        &mut self,
-        ui: &mut Ui,
-        theme: &ThemeColors,
-        lang: Language,
-        hotkeys: &HotkeyMap,
-        canvas: &mut SkinCanvas,
-        settings: &ToolSettings,
-        colors: &mut ColorState,
-        hover_uv: &mut Option<(u32, u32)>,
-        visibility: &[bool; 12],
-    ) {
+    pub fn ui(&mut self, ui: &mut Ui, frame: UvEditorFrame<'_>) {
+        let UvEditorFrame {
+            theme,
+            lang,
+            hotkeys,
+            canvas,
+            settings,
+            colors,
+            hover_uv,
+            visibility,
+        } = frame;
         self.sync_texture(ui.ctx(), canvas);
         let s = lang.strings();
 
@@ -76,8 +87,8 @@ impl UvEditorState {
                 13.0,
                 self.show_pixel_grid,
                 true,
-                s.uv_pixel_grid,
             )
+            .on_hover_text(s.uv_pixel_grid)
             .clicked()
             {
                 self.show_pixel_grid = !self.show_pixel_grid;
@@ -90,23 +101,15 @@ impl UvEditorState {
                 13.0,
                 self.show_regions,
                 true,
-                s.uv_highlight_parts,
             )
+            .on_hover_text(s.uv_highlight_parts)
             .clicked()
             {
                 self.show_regions = !self.show_regions;
             }
-            if icon_button(
-                ui,
-                theme,
-                IconId::ResetCamera,
-                22.0,
-                13.0,
-                false,
-                true,
-                s.uv_fit_texture,
-            )
-            .clicked()
+            if icon_button(ui, theme, IconId::ResetCamera, 22.0, 13.0, false, true)
+                .on_hover_text(s.uv_fit_texture)
+                .clicked()
             {
                 self.fit_on_next_frame = true;
             }
@@ -114,22 +117,22 @@ impl UvEditorState {
             ui.separator();
 
             let has_sel = canvas.selection.is_some();
-            let copy_tip = format!("{} ({})", s.uv_copy_selection, hotkeys.get(HotkeyAction::Copy).format());
-            if icon_button(
-                ui,
-                theme,
-                IconId::Copy,
-                22.0,
-                13.0,
-                false,
-                has_sel,
-                &copy_tip,
-            )
-            .clicked()
+            let copy_tip = format!(
+                "{} ({})",
+                s.uv_copy_selection,
+                hotkeys.get(HotkeyAction::Copy).format()
+            );
+            if icon_button(ui, theme, IconId::Copy, 22.0, 13.0, false, has_sel)
+                .on_hover_text(&copy_tip)
+                .clicked()
             {
                 canvas.copy_selection();
             }
-            let paste_tip = format!("{} ({})", s.uv_paste, hotkeys.get(HotkeyAction::Paste).format());
+            let paste_tip = format!(
+                "{} ({})",
+                s.uv_paste,
+                hotkeys.get(HotkeyAction::Paste).format()
+            );
             if icon_button(
                 ui,
                 theme,
@@ -138,37 +141,21 @@ impl UvEditorState {
                 13.0,
                 false,
                 canvas.clipboard.is_some(),
-                &paste_tip,
             )
+            .on_hover_text(&paste_tip)
             .clicked()
             {
                 canvas.paste_selection();
             }
-            if icon_button(
-                ui,
-                theme,
-                IconId::MirrorX,
-                22.0,
-                13.0,
-                false,
-                has_sel,
-                s.uv_flip_h,
-            )
-            .clicked()
+            if icon_button(ui, theme, IconId::MirrorX, 22.0, 13.0, false, has_sel)
+                .on_hover_text(s.uv_flip_h)
+                .clicked()
             {
                 canvas.flip_selection_horizontal();
             }
-            if icon_button(
-                ui,
-                theme,
-                IconId::FlipY,
-                22.0,
-                13.0,
-                false,
-                has_sel,
-                s.uv_flip_v,
-            )
-            .clicked()
+            if icon_button(ui, theme, IconId::FlipY, 22.0, 13.0, false, has_sel)
+                .on_hover_text(s.uv_flip_v)
+                .clicked()
             {
                 canvas.flip_selection_vertical();
             }
@@ -177,17 +164,9 @@ impl UvEditorState {
                 s.uv_clear_selection,
                 hotkeys.get(HotkeyAction::DeleteSelection).format()
             );
-            if icon_button(
-                ui,
-                theme,
-                IconId::Trash,
-                22.0,
-                13.0,
-                false,
-                has_sel,
-                &del_tip,
-            )
-            .clicked()
+            if icon_button(ui, theme, IconId::Trash, 22.0, 13.0, false, has_sel)
+                .on_hover_text(&del_tip)
+                .clicked()
             {
                 canvas.clear_selection();
             }
@@ -316,7 +295,12 @@ impl UvEditorState {
                         45,
                     )
                 };
-                painter.rect_stroke(reg_rect, 0.0, Stroke::new(1.0, border_col), egui::StrokeKind::Inside);
+                painter.rect_stroke(
+                    reg_rect,
+                    0.0,
+                    Stroke::new(1.0, border_col),
+                    egui::StrokeKind::Inside,
+                );
 
                 if self.zoom >= 4.0 {
                     painter.text(
@@ -436,8 +420,8 @@ impl UvEditorState {
         if (alt_held || settings.tool == PaintTool::Eyedropper) && response.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
         }
-        let primary_down = response.is_pointer_button_down_on()
-            && ui.input(|i| i.pointer.primary_down());
+        let primary_down =
+            response.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_down());
         let primary_pressed = response.hovered() && ui.input(|i| i.pointer.primary_pressed());
 
         if alt_held || settings.tool == PaintTool::Eyedropper {
@@ -450,12 +434,12 @@ impl UvEditorState {
                 self.stroke_prev_uv = None;
                 self.stroke_locked_face = None;
             }
-            if primary_pressed || primary_down {
-                if let Some((u, v)) = pointer_uv {
-                    let c = canvas.pixel(u, v);
-                    if c[3] > 0 {
-                        colors.set_primary_rgba(c);
-                    }
+            if (primary_pressed || primary_down)
+                && let Some((u, v)) = pointer_uv
+            {
+                let c = canvas.pixel(u, v);
+                if c[3] > 0 {
+                    colors.set_primary_rgba(c);
                 }
             }
             return;
@@ -535,7 +519,8 @@ impl UvEditorState {
                 match settings.tool {
                     PaintTool::Selection => {
                         if let Some(start) = self.stroke_start_uv {
-                            canvas.selection = Some(SelectionRect::from_points(start.0, start.1, u, v));
+                            canvas.selection =
+                                Some(SelectionRect::from_points(start.0, start.1, u, v));
                         }
                     }
                     PaintTool::Line => {

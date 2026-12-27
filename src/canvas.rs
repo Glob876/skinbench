@@ -3,8 +3,8 @@ use std::path::Path;
 
 use crate::i18n::Language;
 use crate::skin_model::{
-    box_uv_bounds, convert_64x32_to_64x64, find_face_at_uv, generate_mannequin_skin,
-    mirror_pixel_x, FaceUvRect, SkinLayer, SkinModelType,
+    FaceUvRect, SkinLayer, SkinModelType, box_uv_bounds, convert_64x32_to_64x64, find_face_at_uv,
+    generate_mannequin_skin, mirror_pixel_x,
 };
 
 pub const SKIN_SIZE: u32 = 64;
@@ -298,11 +298,11 @@ impl SkinCanvas {
     }
 
     pub fn end_stroke(&mut self) {
-        if let Some(snap) = self.stroke_snapshot.take() {
-            if snap != self.pixels {
-                self.push_undo_state(snap);
-                self.refresh_dirty();
-            }
+        if let Some(snap) = self.stroke_snapshot.take()
+            && snap != self.pixels
+        {
+            self.push_undo_state(snap);
+            self.refresh_dirty();
         }
         self.stroke_visited.fill(false);
         self.stroke_locked_layer = None;
@@ -314,10 +314,10 @@ impl SkinCanvas {
     }
 
     fn push_undo_state(&mut self, state: Vec<[u8; 4]>) {
-        if let Some(clean_len) = self.clean_undo_len {
-            if self.undo_stack.len() < clean_len {
-                self.clean_undo_len = None;
-            }
+        if let Some(clean_len) = self.clean_undo_len
+            && self.undo_stack.len() < clean_len
+        {
+            self.clean_undo_len = None;
         }
         if self.undo_stack.len() >= MAX_HISTORY {
             self.undo_stack.remove(0);
@@ -381,8 +381,7 @@ impl SkinCanvas {
                 img.put_pixel(x, y, image::Rgba(c));
             }
         }
-        img.save(path)
-            .map_err(|e| lang.failed_to_save_png(&e))?;
+        img.save(path).map_err(|e| lang.failed_to_save_png(&e))?;
         self.mark_clean();
         Ok(())
     }
@@ -406,13 +405,7 @@ impl SkinCanvas {
             if px < 0 || py < 0 || px >= SKIN_SIZE as i32 || py >= SKIN_SIZE as i32 {
                 continue;
             }
-            changed |= self.apply_brush_dab(
-                px as u32,
-                py as u32,
-                color,
-                settings,
-                locked_face,
-            );
+            changed |= self.apply_brush_dab(px as u32, py as u32, color, settings, locked_face);
         }
 
         if changed {
@@ -452,21 +445,19 @@ impl SkinCanvas {
                 let u = px as u32;
                 let v = py as u32;
 
-                if settings.lock_face {
-                    if let Some(face) = locked_face {
-                        if !face.contains(u, v) {
-                            continue;
-                        }
-                    }
+                if settings.lock_face
+                    && let Some(face) = locked_face
+                    && !face.contains(u, v)
+                {
+                    continue;
                 }
 
                 changed |= self.apply_single_pixel(u, v, color, settings);
-                if settings.mirror_x {
-                    if let Some((mu, mv)) = mirror_pixel_x(u, v, self.model_type) {
-                        if (mu, mv) != (u, v) {
-                            changed |= self.apply_single_pixel(mu, mv, color, settings);
-                        }
-                    }
+                if settings.mirror_x
+                    && let Some((mu, mv)) = mirror_pixel_x(u, v, self.model_type)
+                    && (mu, mv) != (u, v)
+                {
+                    changed |= self.apply_single_pixel(mu, mv, color, settings);
                 }
             }
         }
@@ -481,10 +472,10 @@ impl SkinCanvas {
         color: [u8; 4],
         settings: &ToolSettings,
     ) -> bool {
-        if let Some(sel) = self.selection {
-            if u < sel.x || u >= sel.x + sel.w || v < sel.y || v >= sel.y + sel.h {
-                return false;
-            }
+        if let Some(sel) = self.selection
+            && (u < sel.x || u >= sel.x + sel.w || v < sel.y || v >= sel.y + sel.h)
+        {
+            return false;
         }
 
         let idx = (v * SKIN_SIZE + u) as usize;
@@ -506,15 +497,14 @@ impl SkinCanvas {
                 }
             }
             PaintTool::Eraser => {
-                if let Some(locked_layer) = self.stroke_locked_layer {
-                    if find_face_at_uv(u, v, self.model_type)
+                if let Some(locked_layer) = self.stroke_locked_layer
+                    && find_face_at_uv(u, v, self.model_type)
                         .is_some_and(|face| face.box_id.layer() != locked_layer)
-                    {
-                        return false;
-                    }
+                {
+                    return false;
                 }
                 self.stroke_visited[idx] = true;
-                if settings.opacity >= 255 || settings.overwrite_alpha {
+                if settings.opacity == 255 || settings.overwrite_alpha {
                     [0, 0, 0, 0]
                 } else {
                     let keep = 255 - settings.opacity;
@@ -582,13 +572,7 @@ impl SkinCanvas {
         let pts = bresenham_line(start.0 as i32, start.1 as i32, end.0 as i32, end.1 as i32);
         for (px, py) in pts {
             if px >= 0 && py >= 0 && px < SKIN_SIZE as i32 && py < SKIN_SIZE as i32 {
-                self.apply_brush_dab(
-                    px as u32,
-                    py as u32,
-                    color,
-                    &line_settings,
-                    locked_face,
-                );
+                self.apply_brush_dab(px as u32, py as u32, color, &line_settings, locked_face);
             }
         }
         self.version = self.version.wrapping_add(1);
@@ -623,20 +607,18 @@ impl SkinCanvas {
                 if !settings.rect_filled && !is_border {
                     continue;
                 }
-                if settings.lock_face {
-                    if let Some(face) = locked_face {
-                        if !face.contains(x, y) {
-                            continue;
-                        }
-                    }
+                if settings.lock_face
+                    && let Some(face) = locked_face
+                    && !face.contains(x, y)
+                {
+                    continue;
                 }
                 self.apply_single_pixel(x, y, color, &rect_settings);
-                if settings.mirror_x {
-                    if let Some((mu, mv)) = mirror_pixel_x(x, y, self.model_type) {
-                        if (mu, mv) != (x, y) {
-                            self.apply_single_pixel(mu, mv, color, &rect_settings);
-                        }
-                    }
+                if settings.mirror_x
+                    && let Some((mu, mv)) = mirror_pixel_x(x, y, self.model_type)
+                    && (mu, mv) != (x, y)
+                {
+                    self.apply_single_pixel(mu, mv, color, &rect_settings);
                 }
             }
         }
@@ -665,12 +647,11 @@ impl SkinCanvas {
             BucketMode::Face => {
                 if let Some(face) = find_face_at_uv(start_u, start_v, self.model_type) {
                     changed = self.fill_rect_uv(face, fill_color, settings);
-                    if settings.mirror_x {
-                        if let Some((mu, mv)) = mirror_pixel_x(start_u, start_v, self.model_type) {
-                            if let Some(mface) = find_face_at_uv(mu, mv, self.model_type) {
-                                changed |= self.fill_rect_uv(mface, fill_color, settings);
-                            }
-                        }
+                    if settings.mirror_x
+                        && let Some((mu, mv)) = mirror_pixel_x(start_u, start_v, self.model_type)
+                        && let Some(mface) = find_face_at_uv(mu, mv, self.model_type)
+                    {
+                        changed |= self.fill_rect_uv(mface, fill_color, settings);
                     }
                 }
             }
@@ -693,8 +674,11 @@ impl SkinCanvas {
                 let target = self.pixel(start_u, start_v);
                 for y in 0..SKIN_SIZE {
                     for x in 0..SKIN_SIZE {
-                        if color_within_tolerance(self.pixel(x, y), target, settings.bucket_tolerance)
-                        {
+                        if color_within_tolerance(
+                            self.pixel(x, y),
+                            target,
+                            settings.bucket_tolerance,
+                        ) {
                             changed |= self.write_bucket_pixel(x, y, fill_color, settings);
                         }
                     }
@@ -707,15 +691,15 @@ impl SkinCanvas {
                     None
                 };
                 changed = self.flood_fill_at(start_u, start_v, fill_color, settings, bounds);
-                if settings.mirror_x {
-                    if let Some((mu, mv)) = mirror_pixel_x(start_u, start_v, self.model_type) {
-                        let mbounds = if settings.lock_face {
-                            find_face_at_uv(mu, mv, self.model_type)
-                        } else {
-                            None
-                        };
-                        changed |= self.flood_fill_at(mu, mv, fill_color, settings, mbounds);
-                    }
+                if settings.mirror_x
+                    && let Some((mu, mv)) = mirror_pixel_x(start_u, start_v, self.model_type)
+                {
+                    let mbounds = if settings.lock_face {
+                        find_face_at_uv(mu, mv, self.model_type)
+                    } else {
+                        None
+                    };
+                    changed |= self.flood_fill_at(mu, mv, fill_color, settings, mbounds);
                 }
             }
         }
@@ -734,10 +718,10 @@ impl SkinCanvas {
         fill_color: [u8; 4],
         settings: &ToolSettings,
     ) -> bool {
-        if let Some(sel) = self.selection {
-            if u < sel.x || u >= sel.x + sel.w || v < sel.y || v >= sel.y + sel.h {
-                return false;
-            }
+        if let Some(sel) = self.selection
+            && (u < sel.x || u >= sel.x + sel.w || v < sel.y || v >= sel.y + sel.h)
+        {
+            return false;
         }
         let idx = (v * SKIN_SIZE + u) as usize;
         let current = self.pixels[idx];
@@ -785,10 +769,10 @@ impl SkinCanvas {
 
         let mut changed = false;
         while let Some((u, v)) = queue.pop_front() {
-            if let Some(face) = bounds {
-                if !face.contains(u, v) {
-                    continue;
-                }
+            if let Some(face) = bounds
+                && !face.contains(u, v)
+            {
+                continue;
             }
             if !color_within_tolerance(self.pixel(u, v), target, settings.bucket_tolerance) {
                 continue;
@@ -1041,9 +1025,11 @@ mod tests {
     #[test]
     fn bucket_face_fills_only_target_face() {
         let mut canvas = SkinCanvas::new_blank(SkinModelType::Classic);
-        let mut settings = ToolSettings::default();
-        settings.tool = PaintTool::Bucket;
-        settings.bucket_mode = BucketMode::Face;
+        let settings = ToolSettings {
+            tool: PaintTool::Bucket,
+            bucket_mode: BucketMode::Face,
+            ..ToolSettings::default()
+        };
         let blue = [59, 130, 246, 255];
 
         // Перед головы: (8..16, 8..16)
@@ -1075,8 +1061,10 @@ mod tests {
     #[test]
     fn eraser_locked_to_overlay_does_not_erase_base_layer() {
         let mut canvas = SkinCanvas::new_blank(SkinModelType::Classic);
-        let mut settings = ToolSettings::default();
-        settings.tool = PaintTool::Eraser;
+        let settings = ToolSettings {
+            tool: PaintTool::Eraser,
+            ..ToolSettings::default()
+        };
         let opaque = [200, 120, 80, 255];
 
         // Базовый слой Head (8, 8) и второй слой Hat (40, 8)

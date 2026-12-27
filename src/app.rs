@@ -1,28 +1,24 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{mpsc, Arc};
+use std::sync::{Arc, mpsc};
 
 use eframe::egui;
 use egui::{Align, Color32, Frame, Key, Layout, Margin, Pos2, Rect, Sense, Stroke};
 
 use crate::blur::BackdropBlurState;
 
-use crate::canvas::{
-    BrushShape, BucketMode, PaintTool, ShadeMode, SkinCanvas, ToolSettings,
-};
+use crate::canvas::{BrushShape, BucketMode, PaintTool, ShadeMode, SkinCanvas, ToolSettings};
 use crate::color_picker::ColorState;
 use crate::i18n::Language;
-use crate::icons::{icon_button, inline_icon_button, rail_icon_button, IconId};
+use crate::icons::{IconId, icon_button, inline_icon_button, rail_icon_button};
 use crate::m3::{
-    m3_button, m3_card_frame, m3_segment_item, m3_switch, M3ButtonKind,
+    M3ButtonKind, SegmentPosition, m3_button, m3_card_frame, m3_segment_item, m3_switch,
 };
-use crate::settings::{capture_pressed_key, AppSettings, HotkeyAction};
-use crate::skin_model::{
-    find_face_at_uv, BoxId, FaceUvRect, SkinLayer, SkinModelType, SkinPose,
-};
-use crate::theme::{apply_theme, blend_color, ThemeColors, ThemePreset, ACCENT_PRESETS};
-use crate::uv_editor::UvEditorState;
-use crate::viewport3d::{raycast_skin, OrbitCamera, RenderParams, Viewport3dState};
+use crate::settings::{AppSettings, HotkeyAction, capture_pressed_key};
+use crate::skin_model::{BoxId, FaceUvRect, SkinLayer, SkinModelType, SkinPose, find_face_at_uv};
+use crate::theme::{ACCENT_PRESETS, ThemeColors, ThemePreset, apply_theme, blend_color};
+use crate::uv_editor::{UvEditorFrame, UvEditorState};
+use crate::viewport3d::{OrbitCamera, RenderParams, Viewport3dState, raycast_skin};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SettingsTab {
@@ -341,19 +337,20 @@ impl SkinBenchApp {
     }
 
     fn handle_close_request(&mut self, ctx: &egui::Context) {
-        if ctx.input(|i| i.viewport().close_requested()) {
-            if !self.allow_close
-                && (self.canvas.dirty
-                    || self.unsaved_prompt.is_some()
-                    || self.pending_dialog.is_some())
-            {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                if self.pending_dialog.is_some() {
-                    let msg = self.app_settings.language.strings().finish_system_dialog_first;
-                    self.status_message = Some((msg.into(), false));
-                } else if self.unsaved_prompt.is_none() {
-                    self.unsaved_prompt = Some(PendingAction::CloseWindow);
-                }
+        if ctx.input(|i| i.viewport().close_requested())
+            && !self.allow_close
+            && (self.canvas.dirty || self.unsaved_prompt.is_some() || self.pending_dialog.is_some())
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            if self.pending_dialog.is_some() {
+                let msg = self
+                    .app_settings
+                    .language
+                    .strings()
+                    .finish_system_dialog_first;
+                self.status_message = Some((msg.into(), false));
+            } else if self.unsaved_prompt.is_none() {
+                self.unsaved_prompt = Some(PendingAction::CloseWindow);
             }
         }
     }
@@ -610,8 +607,15 @@ impl SkinBenchApp {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
 
-                    if m3_button(ui, &theme, strings.btn_save, M3ButtonKind::Filled, true, 0.0)
-                        .clicked()
+                    if m3_button(
+                        ui,
+                        &theme,
+                        strings.btn_save,
+                        M3ButtonKind::Filled,
+                        true,
+                        0.0,
+                    )
+                    .clicked()
                     {
                         self.unsaved_prompt = None;
                         self.save_or_save_as(ctx, Some(action));
@@ -627,8 +631,15 @@ impl SkinBenchApp {
                         self.execute_action(ctx, action);
                     }
 
-                    if m3_button(ui, &theme, strings.btn_cancel, M3ButtonKind::Text, true, 0.0)
-                        .clicked()
+                    if m3_button(
+                        ui,
+                        &theme,
+                        strings.btn_cancel,
+                        M3ButtonKind::Text,
+                        true,
+                        0.0,
+                    )
+                    .clicked()
                     {
                         self.unsaved_prompt = None;
                     }
@@ -702,17 +713,9 @@ impl SkinBenchApp {
 
                     // Возврат в главное меню
                     let dialog_idle = self.pending_dialog.is_none();
-                    if icon_button(
-                        ui,
-                        &theme,
-                        IconId::Home,
-                        26.0,
-                        15.0,
-                        false,
-                        dialog_idle,
-                        strings.home_tooltip,
-                    )
-                    .clicked()
+                    if icon_button(ui, &theme, IconId::Home, 26.0, 15.0, false, dialog_idle)
+                        .on_hover_text(strings.home_tooltip)
+                        .clicked()
                     {
                         self.request_action(ui.ctx(), PendingAction::ReturnToMenu);
                     }
@@ -720,16 +723,9 @@ impl SkinBenchApp {
                     ui.separator();
 
                     // Меню «Новый»
-                    let new_resp = icon_button(
-                        ui,
-                        &theme,
-                        IconId::FilePlus,
-                        26.0,
-                        15.0,
-                        false,
-                        dialog_idle,
-                        strings.new_skin_tooltip,
-                    );
+                    let new_resp =
+                        icon_button(ui, &theme, IconId::FilePlus, 26.0, 15.0, false, dialog_idle)
+                            .on_hover_text(strings.new_skin_tooltip);
                     if new_resp.clicked() {
                         egui::Popup::toggle_id(ui.ctx(), new_resp.id);
                     }
@@ -757,8 +753,8 @@ impl SkinBenchApp {
                         15.0,
                         false,
                         dialog_idle,
-                        &open_tip,
                     )
+                    .on_hover_text(&open_tip)
                     .clicked()
                     {
                         self.request_action(ui.ctx(), PendingAction::OpenFile);
@@ -769,28 +765,17 @@ impl SkinBenchApp {
                         strings.save_png,
                         hk.get(HotkeyAction::SaveFile).format()
                     );
-                    if icon_button(
-                        ui,
-                        &theme,
-                        IconId::Save,
-                        26.0,
-                        15.0,
-                        false,
-                        dialog_idle,
-                        &save_tip,
-                    )
-                    .clicked()
+                    if icon_button(ui, &theme, IconId::Save, 26.0, 15.0, false, dialog_idle)
+                        .on_hover_text(&save_tip)
+                        .clicked()
                     {
                         self.save_or_save_as(ui.ctx(), None);
                     }
 
                     ui.separator();
 
-                    let undo_tip = format!(
-                        "{} ({})",
-                        strings.undo,
-                        hk.get(HotkeyAction::Undo).format()
-                    );
+                    let undo_tip =
+                        format!("{} ({})", strings.undo, hk.get(HotkeyAction::Undo).format());
                     if icon_button(
                         ui,
                         &theme,
@@ -799,18 +784,15 @@ impl SkinBenchApp {
                         15.0,
                         false,
                         self.canvas.can_undo(),
-                        &undo_tip,
                     )
+                    .on_hover_text(&undo_tip)
                     .clicked()
                     {
                         self.canvas.undo();
                     }
 
-                    let redo_tip = format!(
-                        "{} ({})",
-                        strings.redo,
-                        hk.get(HotkeyAction::Redo).format()
-                    );
+                    let redo_tip =
+                        format!("{} ({})", strings.redo, hk.get(HotkeyAction::Redo).format());
                     if icon_button(
                         ui,
                         &theme,
@@ -819,8 +801,8 @@ impl SkinBenchApp {
                         15.0,
                         false,
                         self.canvas.can_redo(),
-                        &redo_tip,
                     )
+                    .on_hover_text(&redo_tip)
                     .clicked()
                     {
                         self.canvas.redo();
@@ -846,8 +828,8 @@ impl SkinBenchApp {
                             14.0,
                             self.settings_open,
                             true,
-                            &settings_tip,
                         )
+                        .on_hover_text(&settings_tip)
                         .clicked()
                         {
                             self.settings_open = !self.settings_open;
@@ -862,8 +844,7 @@ impl SkinBenchApp {
                                 &theme,
                                 "2D+3D",
                                 self.view_mode == WorkspaceView::Split,
-                                true,
-                                false,
+                                SegmentPosition::First,
                                 24.0,
                                 46.0,
                             )
@@ -877,8 +858,7 @@ impl SkinBenchApp {
                                 &theme,
                                 "3D",
                                 self.view_mode == WorkspaceView::Only3d,
-                                false,
-                                false,
+                                SegmentPosition::Middle,
                                 24.0,
                                 32.0,
                             )
@@ -891,8 +871,7 @@ impl SkinBenchApp {
                                 &theme,
                                 "2D",
                                 self.view_mode == WorkspaceView::Only2d,
-                                false,
-                                true,
+                                SegmentPosition::Last,
                                 24.0,
                                 32.0,
                             )
@@ -947,8 +926,7 @@ impl SkinBenchApp {
                             &theme,
                             strings.opt_square,
                             !is_circle,
-                            true,
-                            false,
+                            SegmentPosition::First,
                             23.0,
                             0.0,
                         )
@@ -961,8 +939,7 @@ impl SkinBenchApp {
                             &theme,
                             strings.opt_circle,
                             is_circle,
-                            false,
-                            true,
+                            SegmentPosition::Last,
                             23.0,
                             0.0,
                         )
@@ -984,8 +961,7 @@ impl SkinBenchApp {
                                 &theme,
                                 mode.label(lang),
                                 self.settings.shade_mode == *mode,
-                                idx == 0,
-                                idx + 1 == modes.len(),
+                                SegmentPosition::from_index(idx, modes.len()),
                                 23.0,
                                 0.0,
                             )
@@ -1032,8 +1008,7 @@ impl SkinBenchApp {
                             &theme,
                             mode.label(lang),
                             self.settings.bucket_mode == *mode,
-                            idx == 0,
-                            idx + 1 == modes.len(),
+                            SegmentPosition::from_index(idx, modes.len()),
                             23.0,
                             0.0,
                         )
@@ -1063,8 +1038,7 @@ impl SkinBenchApp {
                         &theme,
                         strings.opt_filled,
                         self.settings.rect_filled,
-                        true,
-                        false,
+                        SegmentPosition::First,
                         23.0,
                         0.0,
                     )
@@ -1077,8 +1051,7 @@ impl SkinBenchApp {
                         &theme,
                         strings.opt_outline,
                         !self.settings.rect_filled,
-                        false,
-                        true,
+                        SegmentPosition::Last,
                         23.0,
                         0.0,
                     )
@@ -1104,11 +1077,7 @@ impl SkinBenchApp {
                     hk.get(HotkeyAction::Paste).format(),
                     hk.get(HotkeyAction::DeleteSelection).format(),
                 );
-                ui.label(
-                    egui::RichText::new(hint)
-                        .color(theme.text_muted)
-                        .size(12.0),
-                );
+                ui.label(egui::RichText::new(hint).color(theme.text_muted).size(12.0));
             }
         }
 
@@ -1122,8 +1091,8 @@ impl SkinBenchApp {
             14.0,
             self.settings.mirror_x,
             true,
-            strings.mirror_x_tooltip,
         )
+        .on_hover_text(strings.mirror_x_tooltip)
         .clicked()
         {
             self.settings.mirror_x = !self.settings.mirror_x;
@@ -1137,8 +1106,8 @@ impl SkinBenchApp {
             14.0,
             self.settings.lock_face,
             true,
-            strings.uv_lock_tooltip,
         )
+        .on_hover_text(strings.uv_lock_tooltip)
         .clicked()
         {
             self.settings.lock_face = !self.settings.lock_face;
@@ -1173,20 +1142,41 @@ impl SkinBenchApp {
                 ui.vertical_centered(|ui| {
                     ui.spacing_mut().item_spacing.y = 6.0;
                     let tools = [
-                        (PaintTool::Brush, IconId::Paintbrush, HotkeyAction::ToolBrush),
+                        (
+                            PaintTool::Brush,
+                            IconId::Paintbrush,
+                            HotkeyAction::ToolBrush,
+                        ),
                         (PaintTool::Eraser, IconId::Eraser, HotkeyAction::ToolEraser),
-                        (PaintTool::Bucket, IconId::PaintBucket, HotkeyAction::ToolBucket),
+                        (
+                            PaintTool::Bucket,
+                            IconId::PaintBucket,
+                            HotkeyAction::ToolBucket,
+                        ),
                         (PaintTool::Line, IconId::Line, HotkeyAction::ToolLine),
-                        (PaintTool::Rectangle, IconId::Square, HotkeyAction::ToolRectangle),
+                        (
+                            PaintTool::Rectangle,
+                            IconId::Square,
+                            HotkeyAction::ToolRectangle,
+                        ),
                         (PaintTool::Shade, IconId::Shade, HotkeyAction::ToolShade),
-                        (PaintTool::Eyedropper, IconId::Pipette, HotkeyAction::ToolEyedropper),
-                        (PaintTool::Selection, IconId::Selection, HotkeyAction::ToolSelection),
+                        (
+                            PaintTool::Eyedropper,
+                            IconId::Pipette,
+                            HotkeyAction::ToolEyedropper,
+                        ),
+                        (
+                            PaintTool::Selection,
+                            IconId::Selection,
+                            HotkeyAction::ToolSelection,
+                        ),
                     ];
                     let active_tool = self.effective_tool(ui.ctx());
                     for (tool, icon, action) in tools {
                         let selected = active_tool == tool;
                         let tip = format!("{} ({})", tool.label(lang), hk.get(action).format());
-                        if rail_icon_button(ui, &theme, icon, 38.0, 28.0, 16.0, selected, &tip)
+                        if rail_icon_button(ui, &theme, icon, 38.0, 28.0, 16.0, selected)
+                            .on_hover_text(&tip)
                             .clicked()
                         {
                             self.settings.tool = tool;
@@ -1229,17 +1219,9 @@ impl SkinBenchApp {
                         }
 
                         let ov_vis = self.any_overlay_visible();
-                        if icon_button(
-                            ui,
-                            &theme,
-                            IconId::Layers,
-                            20.0,
-                            12.0,
-                            ov_vis,
-                            true,
-                            strings.overlay_toggle_tooltip,
-                        )
-                        .clicked()
+                        if icon_button(ui, &theme, IconId::Layers, 20.0, 12.0, ov_vis, true)
+                            .on_hover_text(strings.overlay_toggle_tooltip)
+                            .clicked()
                         {
                             self.toggle_all_overlay();
                         }
@@ -1344,7 +1326,11 @@ impl SkinBenchApp {
         let theme = self.app_settings.theme_colors.clone();
         let lang = self.app_settings.language;
         let strings = lang.strings();
-        let swap_hk = self.app_settings.hotkeys.get(HotkeyAction::SwapColors).format();
+        let swap_hk = self
+            .app_settings
+            .hotkeys
+            .get(HotkeyAction::SwapColors)
+            .format();
 
         let show_uv_here = self.view_mode == WorkspaceView::Split;
         let default_w = if show_uv_here { 290.0 } else { 220.0 };
@@ -1383,14 +1369,16 @@ impl SkinBenchApp {
                     ui.add_space(3.0);
                     self.uv_editor.ui(
                         ui,
-                        &theme,
-                        lang,
-                        &self.app_settings.hotkeys,
-                        &mut self.canvas,
-                        &self.settings,
-                        &mut self.colors,
-                        &mut self.hover_uv,
-                        &self.visibility,
+                        UvEditorFrame {
+                            theme: &theme,
+                            lang,
+                            hotkeys: &self.app_settings.hotkeys,
+                            canvas: &mut self.canvas,
+                            settings: &self.settings,
+                            colors: &mut self.colors,
+                            hover_uv: &mut self.hover_uv,
+                            visibility: &self.visibility,
+                        },
                     );
                 }
             });
@@ -1402,7 +1390,11 @@ impl SkinBenchApp {
         let strings = lang.strings();
 
         egui::CentralPanel::default()
-            .frame(Frame::new().fill(theme.bg_viewport).inner_margin(Margin::same(0)))
+            .frame(
+                Frame::new()
+                    .fill(theme.bg_viewport)
+                    .inner_margin(Margin::same(0)),
+            )
             .show(ui, |ui| {
                 if self.view_mode == WorkspaceView::Only2d {
                     Frame::new()
@@ -1411,14 +1403,16 @@ impl SkinBenchApp {
                         .show(ui, |ui| {
                             self.uv_editor.ui(
                                 ui,
-                                &theme,
-                                lang,
-                                &self.app_settings.hotkeys,
-                                &mut self.canvas,
-                                &self.settings,
-                                &mut self.colors,
-                                &mut self.hover_uv,
-                                &self.visibility,
+                                UvEditorFrame {
+                                    theme: &theme,
+                                    lang,
+                                    hotkeys: &self.app_settings.hotkeys,
+                                    canvas: &mut self.canvas,
+                                    settings: &self.settings,
+                                    colors: &mut self.colors,
+                                    hover_uv: &mut self.hover_uv,
+                                    visibility: &self.visibility,
+                                },
                             );
                         });
                     return;
@@ -1477,8 +1471,8 @@ impl SkinBenchApp {
                                     13.0,
                                     false,
                                     true,
-                                    strings.reset_camera_tooltip,
                                 )
+                                .on_hover_text(strings.reset_camera_tooltip)
                                 .clicked()
                                 {
                                     self.camera.reset();
@@ -1491,8 +1485,8 @@ impl SkinBenchApp {
                                     13.0,
                                     self.show_floor_grid,
                                     true,
-                                    strings.floor_grid_tooltip,
                                 )
+                                .on_hover_text(strings.floor_grid_tooltip)
                                 .clicked()
                                 {
                                     self.show_floor_grid = !self.show_floor_grid;
@@ -1505,24 +1499,16 @@ impl SkinBenchApp {
                                     13.0,
                                     self.show_3d_pixel_grid,
                                     true,
-                                    strings.pixel_grid_3d_tooltip,
                                 )
+                                .on_hover_text(strings.pixel_grid_3d_tooltip)
                                 .clicked()
                                 {
                                     self.show_3d_pixel_grid = !self.show_3d_pixel_grid;
                                 }
                                 let ov_vis = self.any_overlay_visible();
-                                if icon_button(
-                                    ui,
-                                    &theme,
-                                    IconId::Layers,
-                                    22.0,
-                                    13.0,
-                                    ov_vis,
-                                    true,
-                                    strings.toggle_overlay_3d_tooltip,
-                                )
-                                .clicked()
+                                if icon_button(ui, &theme, IconId::Layers, 22.0, 13.0, ov_vis, true)
+                                    .on_hover_text(strings.toggle_overlay_3d_tooltip)
+                                    .clicked()
                                 {
                                     self.toggle_all_overlay();
                                 }
@@ -1641,8 +1627,8 @@ impl SkinBenchApp {
         }
 
         // Если ЛКМ нажата мимо модели (на пустом чёрном фоне) — вращаем камеру, как в Blockbench!
-        let primary_down = response.is_pointer_button_down_on()
-            && ui.input(|i| i.pointer.primary_down());
+        let primary_down =
+            response.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_down());
         let primary_pressed = response.hovered() && ui.input(|i| i.pointer.primary_pressed());
 
         if primary_pressed
@@ -1671,12 +1657,12 @@ impl SkinBenchApp {
             if self.active_3d_stroke {
                 self.finish_3d_stroke();
             }
-            if primary_pressed || primary_down {
-                if let Some(ref h) = hit {
-                    let c = self.canvas.pixel(h.u, h.v);
-                    if c[3] > 0 {
-                        self.colors.set_primary_rgba(c);
-                    }
+            if (primary_pressed || primary_down)
+                && let Some(ref h) = hit
+            {
+                let c = self.canvas.pixel(h.u, h.v);
+                if c[3] > 0 {
+                    self.colors.set_primary_rgba(c);
                 }
             }
             return;
@@ -1762,7 +1748,7 @@ impl SkinBenchApp {
                     if let (Some(ref h), Some(start)) = (hit, self.stroke_3d_start_uv) {
                         let on_face = self
                             .stroke_3d_locked_face
-                            .map_or(true, |f| f.contains(h.u, h.v));
+                            .is_none_or(|f| f.contains(h.u, h.v));
                         if on_face {
                             self.canvas.preview_line(
                                 start,
@@ -1778,7 +1764,7 @@ impl SkinBenchApp {
                     if let (Some(ref h), Some(start)) = (hit, self.stroke_3d_start_uv) {
                         let on_face = self
                             .stroke_3d_locked_face
-                            .map_or(true, |f| f.contains(h.u, h.v));
+                            .is_none_or(|f| f.contains(h.u, h.v));
                         if on_face {
                             self.canvas.preview_rect(
                                 start,
@@ -1816,11 +1802,11 @@ impl SkinBenchApp {
                             if let Some(h) = step_hit {
                                 let layer_ok = self
                                     .stroke_3d_locked_layer
-                                    .map_or(true, |layer| h.box_id.layer() == layer);
+                                    .is_none_or(|layer| h.box_id.layer() == layer);
                                 let face_ok = !self.settings.lock_face
                                     || self
                                         .stroke_3d_locked_face
-                                        .map_or(true, |f| f.contains(h.u, h.v));
+                                        .is_none_or(|f| f.contains(h.u, h.v));
                                 if layer_ok && face_ok {
                                     self.apply_3d_brush_hit(h.u, h.v);
                                 } else {
@@ -1858,7 +1844,7 @@ impl SkinBenchApp {
         let same_face = self
             .stroke_3d_prev_uv
             .and_then(|(pu, pv)| find_face_at_uv(pu, pv, self.canvas.model_type))
-            .map_or(false, |f| f.contains(u, v));
+            .is_some_and(|f| f.contains(u, v));
         let prev = if same_face {
             self.stroke_3d_prev_uv
         } else {
@@ -1962,7 +1948,7 @@ impl SkinBenchApp {
 
         // Захват клавиши, если включён режим переназначения хоткея
         if let Some(target_action) = self.listening_hotkey {
-            let captured = ctx.input(|i| capture_pressed_key(i));
+            let captured = ctx.input(capture_pressed_key);
             if let Some(hotkey) = captured {
                 if hotkey.key == Key::Escape && !hotkey.ctrl && !hotkey.shift && !hotkey.alt {
                     self.listening_hotkey = None;
@@ -2046,8 +2032,7 @@ impl SkinBenchApp {
                         &theme,
                         label,
                         self.settings_tab == tab,
-                        idx == 0,
-                        idx + 1 == tabs.len(),
+                        SegmentPosition::from_index(idx, tabs.len()),
                         30.0,
                         92.0,
                     )
@@ -2085,8 +2070,7 @@ impl SkinBenchApp {
                                 &theme,
                                 candidate.display_name(),
                                 self.app_settings.language == candidate,
-                                idx == 0,
-                                idx + 1 == langs.len(),
+                                SegmentPosition::from_index(idx, langs.len()),
                                 30.0,
                                 100.0,
                             )
@@ -2120,8 +2104,7 @@ impl SkinBenchApp {
                                 &theme,
                                 label,
                                 self.app_settings.theme_preset == preset,
-                                idx == 0,
-                                idx + 1 == presets.len(),
+                                SegmentPosition::from_index(idx, presets.len()),
                                 28.0,
                                 0.0,
                             )
@@ -2188,7 +2171,9 @@ impl SkinBenchApp {
                             let mut changed = false;
 
                             ui.label(strings.color_viewport_bg);
-                            changed |= ui.color_edit_button_srgba(&mut colors.bg_viewport).changed();
+                            changed |= ui
+                                .color_edit_button_srgba(&mut colors.bg_viewport)
+                                .changed();
                             ui.label(strings.color_panel_bg);
                             changed |= ui.color_edit_button_srgba(&mut colors.bg_panel).changed();
                             ui.end_row();
@@ -2306,11 +2291,8 @@ impl SkinBenchApp {
                                             .add_sized([120.0, 22.0], egui::Button::new(btn_text))
                                             .clicked()
                                         {
-                                            self.listening_hotkey = if is_listening {
-                                                None
-                                            } else {
-                                                Some(action)
-                                            };
+                                            self.listening_hotkey =
+                                                if is_listening { None } else { Some(action) };
                                         }
                                     });
                                 });
@@ -2392,7 +2374,11 @@ impl SkinBenchApp {
         }
     }
 
-    fn load_recent_preview(&mut self, ctx: &egui::Context, path: &Path) -> Option<egui::TextureHandle> {
+    fn load_recent_preview(
+        &mut self,
+        ctx: &egui::Context,
+        path: &Path,
+    ) -> Option<egui::TextureHandle> {
         if let Some(cached) = self.recent_previews.get(path) {
             return cached.clone();
         }
@@ -2409,7 +2395,8 @@ impl SkinBenchApp {
                     egui::TextureOptions::NEAREST,
                 )
             });
-        self.recent_previews.insert(path.to_path_buf(), handle.clone());
+        self.recent_previews
+            .insert(path.to_path_buf(), handle.clone());
         handle
     }
 
@@ -2452,8 +2439,8 @@ impl SkinBenchApp {
                             17.0,
                             self.settings_open,
                             true,
-                            strings.settings_tooltip,
                         )
+                        .on_hover_text(strings.settings_tooltip)
                         .clicked()
                         {
                             self.settings_open = true;
@@ -2477,7 +2464,11 @@ impl SkinBenchApp {
             });
 
         egui::CentralPanel::default()
-            .frame(Frame::new().fill(theme.bg_viewport).inner_margin(Margin::same(24)))
+            .frame(
+                Frame::new()
+                    .fill(theme.bg_viewport)
+                    .inner_margin(Margin::same(24)),
+            )
             .show(ui, |ui| {
                 let avail_w = ui.available_width();
                 let content_w = avail_w.min(640.0);
@@ -2493,166 +2484,171 @@ impl SkinBenchApp {
 
                                 // Карточка «Создать скин»
                                 m3_card_frame(&theme).show(ui, |ui| {
-                                        ui.label(
-                                            egui::RichText::new(strings.menu_new_skin)
-                                                .size(16.0)
-                                                .strong()
-                                                .color(theme.text_primary),
-                                        );
-                                        ui.add_space(4.0);
-                                        ui.label(
-                                            egui::RichText::new(strings.menu_model_format)
-                                                .size(12.0)
-                                                .color(theme.text_muted),
-                                        );
-                                        ui.add_space(10.0);
+                                    ui.label(
+                                        egui::RichText::new(strings.menu_new_skin)
+                                            .size(16.0)
+                                            .strong()
+                                            .color(theme.text_primary),
+                                    );
+                                    ui.add_space(4.0);
+                                    ui.label(
+                                        egui::RichText::new(strings.menu_model_format)
+                                            .size(12.0)
+                                            .color(theme.text_muted),
+                                    );
+                                    ui.add_space(10.0);
 
-                                        // Выбор Classic / Slim
-                                        let card_gap = 10.0;
-                                        let card_w = ((content_w - 36.0 - card_gap) * 0.5).max(120.0);
-                                        ui.horizontal(|ui| {
-                                            ui.spacing_mut().item_spacing.x = card_gap;
-                                            for (model, title, desc, arm_px) in [
-                                                (
-                                                    SkinModelType::Classic,
-                                                    strings.menu_classic_title,
-                                                    strings.menu_classic_desc,
-                                                    4.0_f32,
-                                                ),
-                                                (
-                                                    SkinModelType::Slim,
-                                                    strings.menu_slim_title,
-                                                    strings.menu_slim_desc,
-                                                    3.0_f32,
-                                                ),
-                                            ] {
-                                                let selected = self.menu_model_type == model;
-                                                let (rect, resp) = ui.allocate_exact_size(
-                                                    egui::vec2(card_w, 64.0),
-                                                    Sense::click(),
-                                                );
-                                                let hover_t = ctx.animate_bool_with_time(
-                                                    resp.id.with("hover"),
-                                                    resp.hovered(),
-                                                    0.14,
-                                                );
-                                                let active_t = ctx.animate_bool_with_time(
-                                                    resp.id.with("active"),
-                                                    selected,
-                                                    0.16,
-                                                );
-                                                let press_t = ctx.animate_bool_with_time(
-                                                    resp.id.with("press"),
-                                                    resp.is_pointer_button_down_on(),
-                                                    0.08,
-                                                );
-
-                                                let bg = blend_color(
-                                                    blend_color(
-                                                        theme.surface_container_high,
-                                                        theme.bg_hover,
-                                                        hover_t,
-                                                    ),
-                                                    theme.secondary_container,
-                                                    active_t,
-                                                );
-                                                let draw_rect = rect.shrink(press_t * 1.0);
-                                                ui.painter().rect_filled(draw_rect, 14.0, bg);
-                                                if selected {
-                                                    ui.painter().rect_stroke(
-                                                        draw_rect,
-                                                        14.0,
-                                                        Stroke::new(1.5, theme.primary),
-                                                        egui::StrokeKind::Inside,
-                                                    );
-                                                }
-
-                                                // Мини-силуэт руки 4px vs 3px
-                                                let arm_w = arm_px * 3.5;
-                                                let arm_rect = Rect::from_center_size(
-                                                    egui::pos2(draw_rect.left() + 24.0, draw_rect.center().y),
-                                                    egui::vec2(arm_w, 30.0),
-                                                );
-                                                let arm_color = blend_color(
-                                                    theme.on_surface_variant,
-                                                    theme.on_secondary_container,
-                                                    active_t,
-                                                );
-                                                ui.painter().rect_filled(arm_rect, 4.0, arm_color);
-
-                                                let text_left = draw_rect.left() + 46.0;
-                                                ui.painter().text(
-                                                    egui::pos2(text_left, draw_rect.center().y - 9.0),
-                                                    egui::Align2::LEFT_CENTER,
-                                                    title,
-                                                    egui::FontId::proportional(14.0),
-                                                    theme.text_primary,
-                                                );
-                                                ui.painter().text(
-                                                    egui::pos2(text_left, draw_rect.center().y + 9.0),
-                                                    egui::Align2::LEFT_CENTER,
-                                                    desc,
-                                                    egui::FontId::proportional(11.5),
-                                                    theme.text_muted,
-                                                );
-
-                                                if resp.clicked() {
-                                                    self.menu_model_type = model;
-                                                }
-                                            }
-                                        });
-
-                                        ui.add_space(14.0);
-
-                                        // Кнопки создания и открытия
-                                        ui.horizontal(|ui| {
-                                            ui.spacing_mut().item_spacing.x = 8.0;
-                                            let create_resp = animated_action_button(
-                                                ui,
-                                                &theme,
-                                                strings.menu_create_mannequin,
-                                                true,
+                                    // Выбор Classic / Slim
+                                    let card_gap = 10.0;
+                                    let card_w = ((content_w - 36.0 - card_gap) * 0.5).max(120.0);
+                                    ui.horizontal(|ui| {
+                                        ui.spacing_mut().item_spacing.x = card_gap;
+                                        for (model, title, desc, arm_px) in [
+                                            (
+                                                SkinModelType::Classic,
+                                                strings.menu_classic_title,
+                                                strings.menu_classic_desc,
+                                                4.0_f32,
+                                            ),
+                                            (
+                                                SkinModelType::Slim,
+                                                strings.menu_slim_title,
+                                                strings.menu_slim_desc,
+                                                3.0_f32,
+                                            ),
+                                        ] {
+                                            let selected = self.menu_model_type == model;
+                                            let (rect, resp) = ui.allocate_exact_size(
+                                                egui::vec2(card_w, 64.0),
+                                                Sense::click(),
                                             );
-                                            if create_resp.clicked() {
-                                                self.create_skin_from_menu(false);
+                                            let hover_t = ctx.animate_bool_with_time(
+                                                resp.id.with("hover"),
+                                                resp.hovered(),
+                                                0.14,
+                                            );
+                                            let active_t = ctx.animate_bool_with_time(
+                                                resp.id.with("active"),
+                                                selected,
+                                                0.16,
+                                            );
+                                            let press_t = ctx.animate_bool_with_time(
+                                                resp.id.with("press"),
+                                                resp.is_pointer_button_down_on(),
+                                                0.08,
+                                            );
+
+                                            let bg = blend_color(
+                                                blend_color(
+                                                    theme.surface_container_high,
+                                                    theme.bg_hover,
+                                                    hover_t,
+                                                ),
+                                                theme.secondary_container,
+                                                active_t,
+                                            );
+                                            let draw_rect = rect.shrink(press_t * 1.0);
+                                            ui.painter().rect_filled(draw_rect, 14.0, bg);
+                                            if selected {
+                                                ui.painter().rect_stroke(
+                                                    draw_rect,
+                                                    14.0,
+                                                    Stroke::new(1.5, theme.primary),
+                                                    egui::StrokeKind::Inside,
+                                                );
                                             }
 
-                                            if animated_action_button(
-                                                ui,
-                                                &theme,
-                                                strings.menu_create_blank,
-                                                false,
-                                            )
-                                            .clicked()
-                                            {
-                                                self.create_skin_from_menu(true);
-                                            }
+                                            // Мини-силуэт руки 4px vs 3px
+                                            let arm_w = arm_px * 3.5;
+                                            let arm_rect = Rect::from_center_size(
+                                                egui::pos2(
+                                                    draw_rect.left() + 24.0,
+                                                    draw_rect.center().y,
+                                                ),
+                                                egui::vec2(arm_w, 30.0),
+                                            );
+                                            let arm_color = blend_color(
+                                                theme.on_surface_variant,
+                                                theme.on_secondary_container,
+                                                active_t,
+                                            );
+                                            ui.painter().rect_filled(arm_rect, 4.0, arm_color);
 
-                                            if animated_action_button(
-                                                ui,
-                                                &theme,
-                                                strings.menu_open_file,
-                                                false,
-                                            )
-                                            .clicked()
-                                            {
-                                                self.start_open_dialog(ctx);
+                                            let text_left = draw_rect.left() + 46.0;
+                                            ui.painter().text(
+                                                egui::pos2(text_left, draw_rect.center().y - 9.0),
+                                                egui::Align2::LEFT_CENTER,
+                                                title,
+                                                egui::FontId::proportional(14.0),
+                                                theme.text_primary,
+                                            );
+                                            ui.painter().text(
+                                                egui::pos2(text_left, draw_rect.center().y + 9.0),
+                                                egui::Align2::LEFT_CENTER,
+                                                desc,
+                                                egui::FontId::proportional(11.5),
+                                                theme.text_muted,
+                                            );
+
+                                            if resp.clicked() {
+                                                self.menu_model_type = model;
                                             }
-                                        });
+                                        }
                                     });
+
+                                    ui.add_space(14.0);
+
+                                    // Кнопки создания и открытия
+                                    ui.horizontal(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 8.0;
+                                        let create_resp = animated_action_button(
+                                            ui,
+                                            &theme,
+                                            strings.menu_create_mannequin,
+                                            true,
+                                        );
+                                        if create_resp.clicked() {
+                                            self.create_skin_from_menu(false);
+                                        }
+
+                                        if animated_action_button(
+                                            ui,
+                                            &theme,
+                                            strings.menu_create_blank,
+                                            false,
+                                        )
+                                        .clicked()
+                                        {
+                                            self.create_skin_from_menu(true);
+                                        }
+
+                                        if animated_action_button(
+                                            ui,
+                                            &theme,
+                                            strings.menu_open_file,
+                                            false,
+                                        )
+                                        .clicked()
+                                        {
+                                            self.start_open_dialog(ctx);
+                                        }
+                                    });
+                                });
 
                                 ui.add_space(16.0);
 
                                 // Карточка «Последние файлы»
                                 m3_card_frame(&theme).show(ui, |ui| {
-                                        ui.horizontal(|ui| {
-                                            ui.label(
-                                                egui::RichText::new(strings.menu_recent_files)
-                                                    .size(15.0)
-                                                    .strong()
-                                                    .color(theme.text_primary),
-                                            );
-                                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.label(
+                                            egui::RichText::new(strings.menu_recent_files)
+                                                .size(15.0)
+                                                .strong()
+                                                .color(theme.text_primary),
+                                        );
+                                        ui.with_layout(
+                                            Layout::right_to_left(Align::Center),
+                                            |ui| {
                                                 if !self.app_settings.recent_files.is_empty()
                                                     && animated_pill(
                                                         ui,
@@ -2667,134 +2663,149 @@ impl SkinBenchApp {
                                                     self.app_settings.save();
                                                     self.recent_previews.clear();
                                                 }
-                                            });
-                                        });
-
-                                        ui.add_space(10.0);
-
-                                        if self.app_settings.recent_files.is_empty() {
-                                            ui.label(
-                                                egui::RichText::new(strings.menu_recent_empty)
-                                                    .size(12.5)
-                                                    .color(theme.text_muted),
-                                            );
-                                        } else {
-                                            let entries = self.app_settings.recent_files.clone();
-                                            let mut clicked_path: Option<PathBuf> = None;
-
-                                            for entry in &entries {
-                                                let exists = entry.path.exists();
-                                                let preview = if exists {
-                                                    self.load_recent_preview(ctx, &entry.path)
-                                                } else {
-                                                    None
-                                                };
-
-                                                let row_w = content_w - 36.0;
-                                                let (rect, resp) = ui.allocate_exact_size(
-                                                    egui::vec2(row_w, 46.0),
-                                                    if exists { Sense::click() } else { Sense::hover() },
-                                                );
-                                                let hover_t = ctx.animate_bool_with_time(
-                                                    resp.id.with("hover"),
-                                                    resp.hovered() && exists,
-                                                    0.14,
-                                                );
-                                                let press_t = ctx.animate_bool_with_time(
-                                                    resp.id.with("press"),
-                                                    resp.is_pointer_button_down_on() && exists,
-                                                    0.08,
-                                                );
-
-                                                let row_bg = blend_color(
-                                                    theme.surface_container_high,
-                                                    theme.bg_hover,
-                                                    hover_t,
-                                                );
-                                                let draw_rect = rect.shrink(press_t * 0.8);
-                                                ui.painter().rect_filled(draw_rect, 12.0, row_bg);
-
-                                                let thumb_rect = Rect::from_min_size(
-                                                    egui::pos2(draw_rect.left() + 9.0, draw_rect.center().y - 14.0),
-                                                    egui::vec2(28.0, 28.0),
-                                                );
-                                                ui.painter().rect_filled(thumb_rect, 8.0, theme.surface);
-                                                if let Some(tex) = preview {
-                                                    ui.painter().image(
-                                                        tex.id(),
-                                                        thumb_rect,
-                                                        Rect::from_min_max(
-                                                            egui::pos2(0.0, 0.0),
-                                                            egui::pos2(1.0, 1.0),
-                                                        ),
-                                                        Color32::WHITE,
-                                                    );
-                                                } else {
-                                                    IconId::FilePlus
-                                                        .image(15.0, theme.text_disabled)
-                                                        .paint_at(ui, thumb_rect.shrink(6.0));
-                                                }
-
-                                                let file_name = entry
-                                                    .path
-                                                    .file_name()
-                                                    .and_then(|n| n.to_str())
-                                                    .unwrap_or("skin.png");
-                                                let dir_str = entry
-                                                    .path
-                                                    .parent()
-                                                    .map(|p| p.to_string_lossy().into_owned())
-                                                    .unwrap_or_default();
-
-                                                let text_x = thumb_rect.right() + 10.0;
-                                                ui.painter().text(
-                                                    egui::pos2(text_x, draw_rect.center().y - 8.0),
-                                                    egui::Align2::LEFT_CENTER,
-                                                    file_name,
-                                                    egui::FontId::proportional(13.0),
-                                                    if exists {
-                                                        theme.text_primary
-                                                    } else {
-                                                        theme.text_disabled
-                                                    },
-                                                );
-                                                ui.painter().text(
-                                                    egui::pos2(text_x, draw_rect.center().y + 8.0),
-                                                    egui::Align2::LEFT_CENTER,
-                                                    &dir_str,
-                                                    egui::FontId::proportional(11.0),
-                                                    theme.text_muted,
-                                                );
-
-                                                let right_label = if exists {
-                                                    format_unix_timestamp(entry.modified_unix)
-                                                } else {
-                                                    strings.menu_file_missing.to_owned()
-                                                };
-                                                let right_color = if exists {
-                                                    theme.text_muted
-                                                } else {
-                                                    theme.danger
-                                                };
-                                                ui.painter().text(
-                                                    egui::pos2(draw_rect.right() - 10.0, draw_rect.center().y),
-                                                    egui::Align2::RIGHT_CENTER,
-                                                    right_label,
-                                                    egui::FontId::proportional(11.0),
-                                                    right_color,
-                                                );
-
-                                                if resp.clicked() && exists {
-                                                    clicked_path = Some(entry.path.clone());
-                                                }
-                                                ui.add_space(6.0);
-                                            }
-
-                                            if let Some(path) = clicked_path {
-                                                self.open_recent_file(&path);
-                                            }
-                                        }
+                                            },
+                                        );
                                     });
+
+                                    ui.add_space(10.0);
+
+                                    if self.app_settings.recent_files.is_empty() {
+                                        ui.label(
+                                            egui::RichText::new(strings.menu_recent_empty)
+                                                .size(12.5)
+                                                .color(theme.text_muted),
+                                        );
+                                    } else {
+                                        let entries = self.app_settings.recent_files.clone();
+                                        let mut clicked_path: Option<PathBuf> = None;
+
+                                        for entry in &entries {
+                                            let exists = entry.path.exists();
+                                            let preview = if exists {
+                                                self.load_recent_preview(ctx, &entry.path)
+                                            } else {
+                                                None
+                                            };
+
+                                            let row_w = content_w - 36.0;
+                                            let (rect, resp) = ui.allocate_exact_size(
+                                                egui::vec2(row_w, 46.0),
+                                                if exists {
+                                                    Sense::click()
+                                                } else {
+                                                    Sense::hover()
+                                                },
+                                            );
+                                            let hover_t = ctx.animate_bool_with_time(
+                                                resp.id.with("hover"),
+                                                resp.hovered() && exists,
+                                                0.14,
+                                            );
+                                            let press_t = ctx.animate_bool_with_time(
+                                                resp.id.with("press"),
+                                                resp.is_pointer_button_down_on() && exists,
+                                                0.08,
+                                            );
+
+                                            let row_bg = blend_color(
+                                                theme.surface_container_high,
+                                                theme.bg_hover,
+                                                hover_t,
+                                            );
+                                            let draw_rect = rect.shrink(press_t * 0.8);
+                                            ui.painter().rect_filled(draw_rect, 12.0, row_bg);
+
+                                            let thumb_rect = Rect::from_min_size(
+                                                egui::pos2(
+                                                    draw_rect.left() + 9.0,
+                                                    draw_rect.center().y - 14.0,
+                                                ),
+                                                egui::vec2(28.0, 28.0),
+                                            );
+                                            ui.painter().rect_filled(
+                                                thumb_rect,
+                                                8.0,
+                                                theme.surface,
+                                            );
+                                            if let Some(tex) = preview {
+                                                ui.painter().image(
+                                                    tex.id(),
+                                                    thumb_rect,
+                                                    Rect::from_min_max(
+                                                        egui::pos2(0.0, 0.0),
+                                                        egui::pos2(1.0, 1.0),
+                                                    ),
+                                                    Color32::WHITE,
+                                                );
+                                            } else {
+                                                IconId::FilePlus
+                                                    .image(15.0, theme.text_disabled)
+                                                    .paint_at(ui, thumb_rect.shrink(6.0));
+                                            }
+
+                                            let file_name = entry
+                                                .path
+                                                .file_name()
+                                                .and_then(|n| n.to_str())
+                                                .unwrap_or("skin.png");
+                                            let dir_str = entry
+                                                .path
+                                                .parent()
+                                                .map(|p| p.to_string_lossy().into_owned())
+                                                .unwrap_or_default();
+
+                                            let text_x = thumb_rect.right() + 10.0;
+                                            ui.painter().text(
+                                                egui::pos2(text_x, draw_rect.center().y - 8.0),
+                                                egui::Align2::LEFT_CENTER,
+                                                file_name,
+                                                egui::FontId::proportional(13.0),
+                                                if exists {
+                                                    theme.text_primary
+                                                } else {
+                                                    theme.text_disabled
+                                                },
+                                            );
+                                            ui.painter().text(
+                                                egui::pos2(text_x, draw_rect.center().y + 8.0),
+                                                egui::Align2::LEFT_CENTER,
+                                                &dir_str,
+                                                egui::FontId::proportional(11.0),
+                                                theme.text_muted,
+                                            );
+
+                                            let right_label = if exists {
+                                                format_unix_timestamp(entry.modified_unix)
+                                            } else {
+                                                strings.menu_file_missing.to_owned()
+                                            };
+                                            let right_color = if exists {
+                                                theme.text_muted
+                                            } else {
+                                                theme.danger
+                                            };
+                                            ui.painter().text(
+                                                egui::pos2(
+                                                    draw_rect.right() - 10.0,
+                                                    draw_rect.center().y,
+                                                ),
+                                                egui::Align2::RIGHT_CENTER,
+                                                right_label,
+                                                egui::FontId::proportional(11.0),
+                                                right_color,
+                                            );
+
+                                            if resp.clicked() && exists {
+                                                clicked_path = Some(entry.path.clone());
+                                            }
+                                            ui.add_space(6.0);
+                                        }
+
+                                        if let Some(path) = clicked_path {
+                                            self.open_recent_file(&path);
+                                        }
+                                    }
+                                });
                             });
                         });
                     });
@@ -2824,16 +2835,14 @@ fn draw_modal_backdrop(
         Color32::from_rgba_unmultiplied(20, 24, 30, (80.0 * clamped).round() as u8)
     };
 
-    if enable_blur {
-        if let Some(blur) = blur_gl {
-            let shader_tint = if theme.is_dark() {
-                Color32::from_rgba_unmultiplied(0, 0, 0, 105)
-            } else {
-                Color32::from_rgba_unmultiplied(24, 28, 36, 70)
-            };
-            painter.add(blur.paint_callback(screen_rect, 2.6, shader_tint, clamped));
-            return;
-        }
+    if enable_blur && let Some(blur) = blur_gl {
+        let shader_tint = if theme.is_dark() {
+            Color32::from_rgba_unmultiplied(0, 0, 0, 105)
+        } else {
+            Color32::from_rgba_unmultiplied(24, 28, 36, 70)
+        };
+        painter.add(blur.paint_callback(screen_rect, 2.6, shader_tint, clamped));
+        return;
     }
 
     painter.rect_filled(screen_rect, 0.0, tint);

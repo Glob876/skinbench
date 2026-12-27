@@ -29,16 +29,16 @@ impl BackdropBlurState {
     }
 
     pub fn destroy(&self, gl: &glow::Context) {
-        if let Ok(mut guard) = self.inner.lock() {
-            if let Some(res) = guard.take() {
-                unsafe {
-                    gl.delete_program(res.program);
-                    gl.delete_vertex_array(res.vao);
-                    gl.delete_texture(res.tex_a);
-                    gl.delete_texture(res.tex_b);
-                    gl.delete_framebuffer(res.fbo_a);
-                    gl.delete_framebuffer(res.fbo_b);
-                }
+        if let Ok(mut guard) = self.inner.lock()
+            && let Some(res) = guard.take()
+        {
+            unsafe {
+                gl.delete_program(res.program);
+                gl.delete_vertex_array(res.vao);
+                gl.delete_texture(res.tex_a);
+                gl.delete_texture(res.tex_b);
+                gl.delete_framebuffer(res.fbo_a);
+                gl.delete_framebuffer(res.fbo_b);
             }
         }
     }
@@ -55,10 +55,10 @@ impl BackdropBlurState {
             rect,
             callback: Arc::new(egui_glow::CallbackFn::new(move |info, painter| {
                 let gl = painter.gl();
-                if let Ok(mut guard) = state.lock() {
-                    if let Some(ref mut res) = *guard {
-                        draw_backdrop_blur(gl, res, &info, radius, tint, opacity);
-                    }
+                if let Ok(mut guard) = state.lock()
+                    && let Some(ref mut res) = *guard
+                {
+                    draw_backdrop_blur(gl, res, &info, radius, tint, opacity);
                 }
             })),
         }
@@ -109,7 +109,9 @@ fn init_blur_resources(gl: &glow::Context) -> Result<BlurGlResources, String> {
     );
 
     unsafe {
-        let vs = gl.create_shader(glow::VERTEX_SHADER).map_err(|e| e.to_string())?;
+        let vs = gl
+            .create_shader(glow::VERTEX_SHADER)
+            .map_err(|e| e.to_string())?;
         gl.shader_source(vs, &vs_src);
         gl.compile_shader(vs);
         if !gl.get_shader_compile_status(vs) {
@@ -118,7 +120,9 @@ fn init_blur_resources(gl: &glow::Context) -> Result<BlurGlResources, String> {
             return Err(format!("Blur VS error: {log}"));
         }
 
-        let fs = gl.create_shader(glow::FRAGMENT_SHADER).map_err(|e| e.to_string())?;
+        let fs = gl
+            .create_shader(glow::FRAGMENT_SHADER)
+            .map_err(|e| e.to_string())?;
         gl.shader_source(fs, &fs_src);
         gl.compile_shader(fs);
         if !gl.get_shader_compile_status(fs) {
@@ -163,16 +167,37 @@ unsafe fn create_blur_texture(gl: &glow::Context) -> Result<glow::Texture, Strin
     unsafe {
         let tex = gl.create_texture().map_err(|e| e.to_string())?;
         gl.bind_texture(glow::TEXTURE_2D, Some(tex));
-        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::LINEAR as i32);
-        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
-        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE as i32);
-        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE as i32);
+        gl.tex_parameter_i32(
+            glow::TEXTURE_2D,
+            glow::TEXTURE_MIN_FILTER,
+            glow::LINEAR as i32,
+        );
+        gl.tex_parameter_i32(
+            glow::TEXTURE_2D,
+            glow::TEXTURE_MAG_FILTER,
+            glow::LINEAR as i32,
+        );
+        gl.tex_parameter_i32(
+            glow::TEXTURE_2D,
+            glow::TEXTURE_WRAP_S,
+            glow::CLAMP_TO_EDGE as i32,
+        );
+        gl.tex_parameter_i32(
+            glow::TEXTURE_2D,
+            glow::TEXTURE_WRAP_T,
+            glow::CLAMP_TO_EDGE as i32,
+        );
         gl.bind_texture(glow::TEXTURE_2D, None);
         Ok(tex)
     }
 }
 
-unsafe fn ensure_blur_targets(gl: &glow::Context, res: &mut BlurGlResources, width: i32, height: i32) {
+unsafe fn ensure_blur_targets(
+    gl: &glow::Context,
+    res: &mut BlurGlResources,
+    width: i32,
+    height: i32,
+) {
     if res.tex_width == width && res.tex_height == height {
         return;
     }
@@ -229,8 +254,10 @@ fn draw_backdrop_blur(
     unsafe {
         let prev_draw_fbo = gl.get_parameter_i32(glow::DRAW_FRAMEBUFFER_BINDING) as u32;
         let prev_read_fbo = gl.get_parameter_i32(glow::READ_FRAMEBUFFER_BINDING) as u32;
-        let prev_draw_fbo_opt = std::num::NonZeroU32::new(prev_draw_fbo).map(glow::NativeFramebuffer);
-        let prev_read_fbo_opt = std::num::NonZeroU32::new(prev_read_fbo).map(glow::NativeFramebuffer);
+        let prev_draw_fbo_opt =
+            std::num::NonZeroU32::new(prev_draw_fbo).map(glow::NativeFramebuffer);
+        let prev_read_fbo_opt =
+            std::num::NonZeroU32::new(prev_read_fbo).map(glow::NativeFramebuffer);
 
         let prev_scissor = gl.is_enabled(glow::SCISSOR_TEST);
         let prev_depth = gl.is_enabled(glow::DEPTH_TEST);
@@ -287,7 +314,12 @@ fn draw_backdrop_blur(
 
         let clip = info.clip_rect_in_pixels();
         gl.enable(glow::SCISSOR_TEST);
-        gl.scissor(clip.left_px, clip.from_bottom_px, clip.width_px, clip.height_px);
+        gl.scissor(
+            clip.left_px,
+            clip.from_bottom_px,
+            clip.width_px,
+            clip.height_px,
+        );
         gl.enable(glow::BLEND);
         gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
 

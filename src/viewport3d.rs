@@ -6,9 +6,9 @@ use egui::{Pos2, Rect};
 use glam::{Mat4, Vec3, Vec4};
 use glow::HasContext;
 
-use crate::canvas::{SkinCanvas, SKIN_SIZE};
+use crate::canvas::{SKIN_SIZE, SkinCanvas};
 use crate::skin_model::{
-    build_skin_boxes, BoxDef, BoxId, FaceDir, SkinLayer, SkinModelType, SkinPose,
+    BoxDef, BoxId, FaceDir, SkinLayer, SkinModelType, SkinPose, build_skin_boxes,
 };
 
 #[derive(Clone, Debug)]
@@ -234,17 +234,17 @@ impl Viewport3dState {
     }
 
     pub fn destroy(&self, gl: &glow::Context) {
-        if let Ok(mut guard) = self.inner.lock() {
-            if let Some(res) = guard.take() {
-                unsafe {
-                    gl.delete_program(res.skin_program);
-                    gl.delete_vertex_array(res.skin_vao);
-                    gl.delete_buffer(res.skin_vbo);
-                    gl.delete_texture(res.skin_tex);
-                    gl.delete_program(res.grid_program);
-                    gl.delete_vertex_array(res.grid_vao);
-                    gl.delete_buffer(res.grid_vbo);
-                }
+        if let Ok(mut guard) = self.inner.lock()
+            && let Some(res) = guard.take()
+        {
+            unsafe {
+                gl.delete_program(res.skin_program);
+                gl.delete_vertex_array(res.skin_vao);
+                gl.delete_buffer(res.skin_vbo);
+                gl.delete_texture(res.skin_tex);
+                gl.delete_program(res.grid_program);
+                gl.delete_vertex_array(res.grid_vao);
+                gl.delete_buffer(res.grid_vbo);
             }
         }
     }
@@ -261,20 +261,17 @@ impl Viewport3dState {
             rect,
             callback: Arc::new(egui_glow::CallbackFn::new(move |info, painter| {
                 let gl = painter.gl();
-                if let Ok(mut guard) = state.lock() {
-                    if let Some(ref mut res) = *guard {
-                        draw_scene(gl, res, &info, &params, &pixels, canvas_version);
-                    }
+                if let Ok(mut guard) = state.lock()
+                    && let Some(ref mut res) = *guard
+                {
+                    draw_scene(gl, res, &info, &params, &pixels, canvas_version);
                 }
             })),
         }
     }
 }
 
-fn init_gl_resources(
-    gl: &glow::Context,
-    canvas: &SkinCanvas,
-) -> Result<GlResources, String> {
+fn init_gl_resources(gl: &glow::Context, canvas: &SkinCanvas) -> Result<GlResources, String> {
     let shader_ver = egui_glow::ShaderVersion::get(gl);
     let ver_decl = shader_ver.version_declaration();
     let es_precision = if shader_ver.is_embedded() {
@@ -438,12 +435,7 @@ fn init_gl_resources(
             (4, "a_is_overlay"),
         ],
     )?;
-    let grid_program = compile_program(
-        gl,
-        &grid_vs,
-        &grid_fs,
-        &[(0, "a_pos"), (1, "a_color")],
-    )?;
+    let grid_program = compile_program(gl, &grid_vs, &grid_fs, &[(0, "a_pos"), (1, "a_color")])?;
 
     unsafe {
         let skin_vao = gl.create_vertex_array().map_err(|e| e.to_string())?;
@@ -484,10 +476,26 @@ fn init_gl_resources(
 
         let skin_tex = gl.create_texture().map_err(|e| e.to_string())?;
         gl.bind_texture(glow::TEXTURE_2D, Some(skin_tex));
-        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::NEAREST as i32);
-        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::NEAREST as i32);
-        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE as i32);
-        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE as i32);
+        gl.tex_parameter_i32(
+            glow::TEXTURE_2D,
+            glow::TEXTURE_MIN_FILTER,
+            glow::NEAREST as i32,
+        );
+        gl.tex_parameter_i32(
+            glow::TEXTURE_2D,
+            glow::TEXTURE_MAG_FILTER,
+            glow::NEAREST as i32,
+        );
+        gl.tex_parameter_i32(
+            glow::TEXTURE_2D,
+            glow::TEXTURE_WRAP_S,
+            glow::CLAMP_TO_EDGE as i32,
+        );
+        gl.tex_parameter_i32(
+            glow::TEXTURE_2D,
+            glow::TEXTURE_WRAP_T,
+            glow::CLAMP_TO_EDGE as i32,
+        );
         upload_texture(gl, skin_tex, &canvas.pixels);
         gl.bind_texture(glow::TEXTURE_2D, None);
 
@@ -523,7 +531,8 @@ fn draw_scene(
     unsafe {
         let mesh_key = (params.model_type, params.pose, params.visibility);
         if res.cached_mesh_key != Some(mesh_key) {
-            let verts = build_skin_mesh_vertices(params.model_type, params.pose, &params.visibility);
+            let verts =
+                build_skin_mesh_vertices(params.model_type, params.pose, &params.visibility);
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(res.skin_vbo));
             gl.buffer_data_u8_slice(
                 glow::ARRAY_BUFFER,
@@ -538,7 +547,12 @@ fn draw_scene(
         let vp_px = info.viewport_in_pixels();
         let clip_px = info.clip_rect_in_pixels();
 
-        gl.viewport(vp_px.left_px, vp_px.from_bottom_px, vp_px.width_px, vp_px.height_px);
+        gl.viewport(
+            vp_px.left_px,
+            vp_px.from_bottom_px,
+            vp_px.width_px,
+            vp_px.height_px,
+        );
         gl.enable(glow::SCISSOR_TEST);
         gl.scissor(
             clip_px.left_px,
@@ -654,7 +668,9 @@ fn compile_program(
     attribs: &[(u32, &str)],
 ) -> Result<glow::Program, String> {
     unsafe {
-        let vs = gl.create_shader(glow::VERTEX_SHADER).map_err(|e| e.to_string())?;
+        let vs = gl
+            .create_shader(glow::VERTEX_SHADER)
+            .map_err(|e| e.to_string())?;
         gl.shader_source(vs, vs_src);
         gl.compile_shader(vs);
         if !gl.get_shader_compile_status(vs) {
@@ -663,7 +679,9 @@ fn compile_program(
             return Err(format!("Vertex shader error: {log}"));
         }
 
-        let fs = gl.create_shader(glow::FRAGMENT_SHADER).map_err(|e| e.to_string())?;
+        let fs = gl
+            .create_shader(glow::FRAGMENT_SHADER)
+            .map_err(|e| e.to_string())?;
         gl.shader_source(fs, fs_src);
         gl.compile_shader(fs);
         if !gl.get_shader_compile_status(fs) {

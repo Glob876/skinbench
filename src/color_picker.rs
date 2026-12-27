@@ -1,7 +1,7 @@
 use egui::{Color32, ColorImage, Pos2, Rect, Sense, TextureHandle, TextureOptions, Ui, Vec2};
 
 use crate::i18n::Language;
-use crate::icons::{icon_button, IconId};
+use crate::icons::{IconId, icon_button};
 use crate::m3::m3_slider_f32;
 use crate::theme::ThemeColors;
 
@@ -126,15 +126,19 @@ impl ColorState {
                     Color32::WHITE,
                 );
             }
-            ui.painter()
-                .rect_stroke(sv_rect, 8.0, egui::Stroke::new(1.0, theme.outline_variant), egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(
+                sv_rect,
+                8.0,
+                egui::Stroke::new(1.0, theme.outline_variant),
+                egui::StrokeKind::Inside,
+            );
 
-            if sv_resp.dragged() || sv_resp.clicked() {
-                if let Some(pos) = sv_resp.interact_pointer_pos() {
-                    self.sat = ((pos.x - sv_rect.min.x) / sv_rect.width()).clamp(0.0, 1.0);
-                    self.val = (1.0 - (pos.y - sv_rect.min.y) / sv_rect.height()).clamp(0.0, 1.0);
-                    self.sync_from_hsva();
-                }
+            if (sv_resp.dragged() || sv_resp.clicked())
+                && let Some(pos) = sv_resp.interact_pointer_pos()
+            {
+                self.sat = ((pos.x - sv_rect.min.x) / sv_rect.width()).clamp(0.0, 1.0);
+                self.val = (1.0 - (pos.y - sv_rect.min.y) / sv_rect.height()).clamp(0.0, 1.0);
+                self.sync_from_hsva();
             }
 
             let cursor = Pos2::new(
@@ -157,19 +161,26 @@ impl ColorState {
                     Color32::WHITE,
                 );
             }
-            ui.painter()
-                .rect_stroke(hue_rect, 7.0, egui::Stroke::new(1.0, theme.outline_variant), egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(
+                hue_rect,
+                7.0,
+                egui::Stroke::new(1.0, theme.outline_variant),
+                egui::StrokeKind::Inside,
+            );
 
-            if hue_resp.dragged() || hue_resp.clicked() {
-                if let Some(pos) = hue_resp.interact_pointer_pos() {
-                    self.hue = ((pos.y - hue_rect.min.y) / hue_rect.height()).clamp(0.0, 0.9999);
-                    self.sync_from_hsva();
-                }
+            if (hue_resp.dragged() || hue_resp.clicked())
+                && let Some(pos) = hue_resp.interact_pointer_pos()
+            {
+                self.hue = ((pos.y - hue_rect.min.y) / hue_rect.height()).clamp(0.0, 0.9999);
+                self.sync_from_hsva();
             }
 
             let hy = hue_rect.min.y + self.hue * hue_rect.height();
             ui.painter().line_segment(
-                [Pos2::new(hue_rect.min.x - 1.0, hy), Pos2::new(hue_rect.max.x + 1.0, hy)],
+                [
+                    Pos2::new(hue_rect.min.x - 1.0, hy),
+                    Pos2::new(hue_rect.max.x + 1.0, hy),
+                ],
                 egui::Stroke::new(2.0, Color32::WHITE),
             );
         });
@@ -185,17 +196,9 @@ impl ColorState {
             p_resp.on_hover_text(s.primary_color);
 
             let swap_tip = format!("{} ({swap_hotkey})", s.swap_colors);
-            if icon_button(
-                ui,
-                theme,
-                IconId::SwapColors,
-                22.0,
-                13.0,
-                false,
-                true,
-                &swap_tip,
-            )
-            .clicked()
+            if icon_button(ui, theme, IconId::SwapColors, 22.0, 13.0, false, true)
+                .on_hover_text(&swap_tip)
+                .clicked()
             {
                 self.swap_slots();
             }
@@ -226,7 +229,11 @@ impl ColorState {
 
         // Непрозрачность цвета (Alpha)
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(s.alpha_label).color(theme.on_surface_variant).size(11.5));
+            ui.label(
+                egui::RichText::new(s.alpha_label)
+                    .color(theme.on_surface_variant)
+                    .size(11.5),
+            );
             let mut a = self.alpha as f32;
             let slider_w = (ui.available_width() - 40.0).max(60.0);
             if m3_slider_f32(ui, theme, &mut a, 0.0..=255.0, slider_w).changed() {
@@ -300,7 +307,11 @@ fn draw_swatch_grid(
     colors: &[[u8; 4]],
     mut on_pick: impl FnMut([u8; 4]),
 ) {
-    ui.label(egui::RichText::new(title).color(theme.text_muted).size(11.0));
+    ui.label(
+        egui::RichText::new(title)
+            .color(theme.text_muted)
+            .size(11.0),
+    );
     let cols = 8;
     let cell = 17.0;
     let gap = 3.0;
@@ -328,16 +339,28 @@ fn draw_swatch_grid(
 }
 
 fn draw_rgba_swatch(ui: &mut Ui, theme: &ThemeColors, rect: Rect, rgba: [u8; 4], active: bool) {
-    ui.painter().rect_filled(rect, 6.0, theme.surface_container_high);
-    let inner = rect.shrink(1.5);
     ui.painter()
-        .rect_filled(inner, 4.5, Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]));
+        .rect_filled(rect, 6.0, theme.surface_container_high);
+    let inner = rect.shrink(1.5);
+    ui.painter().rect_filled(
+        inner,
+        4.5,
+        Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3]),
+    );
     if active {
-        ui.painter()
-            .rect_stroke(rect, 6.0, egui::Stroke::new(2.0, theme.primary), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(
+            rect,
+            6.0,
+            egui::Stroke::new(2.0, theme.primary),
+            egui::StrokeKind::Inside,
+        );
     } else {
-        ui.painter()
-            .rect_stroke(rect, 6.0, egui::Stroke::new(1.0, theme.outline_variant), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(
+            rect,
+            6.0,
+            egui::Stroke::new(1.0, theme.outline_variant),
+            egui::StrokeKind::Inside,
+        );
     }
 }
 
